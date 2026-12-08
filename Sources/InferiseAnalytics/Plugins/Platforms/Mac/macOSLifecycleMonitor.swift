@@ -8,41 +8,71 @@
 #if os(macOS)
     import Cocoa
 
-    public protocol macOSLifecycle {
+    /// Lifecycle callbacks delivered to plugins on macOS.
+    public protocol macOSLifecycle { // swiftlint:disable:this type_name
+        /// Called after the application resigns active status.
         func applicationDidResignActive()
+        /// Called after the application finishes launching.
+        /// - Parameter launchOptions: Notification user-info dictionary from launch, if present.
         func application(didFinishLaunchingWithOptions launchOptions: [String: Any]?)
+        /// Called immediately before the application becomes active.
         func applicationWillBecomeActive()
+        /// Called after the application becomes active.
         func applicationDidBecomeActive()
+        /// Called immediately before the application is hidden.
         func applicationWillHide()
+        /// Called after the application is hidden.
         func applicationDidHide()
+        /// Called after the application is unhidden.
         func applicationDidUnhide()
+        /// Called after the application updates its windows.
         func applicationDidUpdate()
+        /// Called immediately before the application finishes launching.
         func applicationWillFinishLaunching()
+        /// Called immediately before the application resigns active status.
         func applicationWillResignActive()
+        /// Called immediately before the application is unhidden.
         func applicationWillUnhide()
+        /// Called immediately before the application updates its windows.
         func applicationWillUpdate()
+        /// Called immediately before the application terminates.
         func applicationWillTerminate()
+        /// Called when the configuration of attached displays changes.
         func applicationDidChangeScreenParameters()
     }
 
     extension macOSLifecycle {
+        /// Default no-op implementation for `applicationDidResignActive()`.
         public func applicationDidResignActive() {}
+        /// Default no-op implementation for `application(didFinishLaunchingWithOptions:)`.
         public func application(didFinishLaunchingWithOptions launchOptions: [String: Any]?) {}
+        /// Default no-op implementation for `applicationWillBecomeActive()`.
         public func applicationWillBecomeActive() {}
+        /// Default no-op implementation for `applicationDidBecomeActive()`.
         public func applicationDidBecomeActive() {}
+        /// Default no-op implementation for `applicationWillHide()`.
         public func applicationWillHide() {}
+        /// Default no-op implementation for `applicationDidHide()`.
         public func applicationDidHide() {}
+        /// Default no-op implementation for `applicationDidUnhide()`.
         public func applicationDidUnhide() {}
+        /// Default no-op implementation for `applicationDidUpdate()`.
         public func applicationDidUpdate() {}
+        /// Default no-op implementation for `applicationWillFinishLaunching()`.
         public func applicationWillFinishLaunching() {}
+        /// Default no-op implementation for `applicationWillResignActive()`.
         public func applicationWillResignActive() {}
+        /// Default no-op implementation for `applicationWillUnhide()`.
         public func applicationWillUnhide() {}
+        /// Default no-op implementation for `applicationWillUpdate()`.
         public func applicationWillUpdate() {}
+        /// Default no-op implementation for `applicationWillTerminate()`.
         public func applicationWillTerminate() {}
+        /// Default no-op implementation for `applicationDidChangeScreenParameters()`.
         public func applicationDidChangeScreenParameters() {}
     }
 
-    class macOSLifecycleMonitor: PlatformPlugin {
+    class MacOSLifecycleMonitor: PlatformPlugin {
         static var specificName = "Inferise_macOSLifecycleMonitor"
         let type = PluginType.utility
         let name = specificName

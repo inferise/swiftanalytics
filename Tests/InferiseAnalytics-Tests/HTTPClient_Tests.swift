@@ -74,6 +74,41 @@
 
             XCTAssertEqual(RestrictedHTTPSession.fileUploads, 1)
         }
+
+        func testDefaultHTTPSessionBlocksLiveNetworkDuringUnitTests() {
+            let savedHandler = BlockedUnitTestURLProtocol.onBlockedRequest
+            defer { BlockedUnitTestURLProtocol.onBlockedRequest = savedHandler }
+
+            var blockedURLs: [URL] = []
+            let blockedLock = NSLock()
+            BlockedUnitTestURLProtocol.onBlockedRequest = { request in
+                guard let url = request.url else { return }
+                blockedLock.lock()
+                blockedURLs.append(url)
+                blockedLock.unlock()
+            }
+
+            let analytics = Analytics(
+                configuration: Configuration(writeKey: uniqueWriteKey())
+                    .flushInterval(9999)
+                    .flushAt(9999)
+            )
+            waitUntilStarted(analytics: analytics)
+            analytics.storage.hardReset(doYouKnowHowToUseThis: true)
+            analytics.track(name: "should not hit network")
+
+            let flushDone = XCTestExpectation(description: "flush completed locally")
+            analytics.flush {
+                flushDone.fulfill()
+            }
+            wait(for: [flushDone], timeout: 5.0)
+
+            blockedLock.lock()
+            let interceptedCount = blockedURLs.count
+            blockedLock.unlock()
+            XCTAssertEqual(interceptedCount, 1)
+            analytics.storage.hardReset(doYouKnowHowToUseThis: true)
+        }
     }
 
 #endif

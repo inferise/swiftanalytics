@@ -37,8 +37,8 @@ public class IntervalBasedFlushPolicy: FlushPolicy,
         // `flushInterval` can change post-initialization so we subscribe to changes here
         self.analytics?.store.subscribe(self, initialState: true) { [weak self] (_: System) in
             guard let self else { return }
-            guard let a = self.analytics else { return }
-            guard let system: System = a.store.currentState() else { return }
+            guard let analytics = self.analytics else { return }
+            guard let system: System = analytics.store.currentState() else { return }
             self.flushTimer = QueueTimer(interval: system.configuration.values.flushInterval) { [weak self] in
                 self?.analytics?.flush()
             }

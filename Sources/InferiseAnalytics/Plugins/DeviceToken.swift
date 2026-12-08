@@ -30,6 +30,7 @@ public class DeviceToken: PlatformPlugin {
 }
 
 extension Analytics {
+    /// Stores the push notification device token so it is attached to subsequent event contexts.
     public func setDeviceToken(_ token: String) {
         if let tokenPlugin = self.find(pluginType: DeviceToken.self) {
             tokenPlugin.token = token
@@ -42,6 +43,7 @@ extension Analytics {
 }
 
 extension Data {
+    /// Lowercase hexadecimal string representation of the raw bytes.
     var hexString: String {
         let hexString = map { String(format: "%02.2hhx", $0) }.joined()
         return hexString

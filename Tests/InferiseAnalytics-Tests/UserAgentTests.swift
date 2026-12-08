@@ -49,8 +49,6 @@ final class UserAgentTests: XCTestCase {
             XCTAssertTrue(userAgent.contains("CPU OS"), "Should contain CPU OS")
 
         #endif
-
-        print("Generated UserAgent: \(userAgent)")
     }
 
     #if !os(tvOS) && !os(watchOS)

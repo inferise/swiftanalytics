@@ -91,6 +91,7 @@ extension Analytics {
         process(incomingEvent: event)
     }
 
+    /// Records a screen view with optional category and typed properties.
     public func screen<P: Encodable>(title: String, category: String? = nil, properties: P?) {
         do {
             if let properties {
@@ -106,10 +107,12 @@ extension Analytics {
         }
     }
 
+    /// Records a screen view with a title and optional category.
     public func screen(title: String, category: String? = nil) {
         self.screen(title: title, category: category, properties: nil as ScreenEvent?)
     }
 
+    /// Associates the current user with a group and optional typed traits.
     public func group<T: Encodable>(groupId: String, traits: T?) {
         do {
             if let traits {
@@ -125,10 +128,12 @@ extension Analytics {
         }
     }
 
+    /// Associates the current user with a group identified by `groupId`.
     public func group(groupId: String) {
         self.group(groupId: groupId, traits: nil as GroupEvent?)
     }
 
+    /// Links the current user identity to a new user identifier.
     public func alias(newId: String) {
         let event = AliasEvent(newId: newId, previousId: self.userId)
         store.dispatch(action: UserInfo.SetUserIdAction(userId: newId))
@@ -405,6 +410,7 @@ extension Analytics {
         process(incomingEvent: event, enrichments: enrichments)
     }
 
+    /// Associates the current user with a group, optional typed traits, and event-specific enrichments.
     public func group<T: Encodable>(groupId: String, traits: T?, enrichments: [EnrichmentClosure]?) {
         do {
             if let traits {
@@ -420,6 +426,7 @@ extension Analytics {
         }
     }
 
+    /// Associates the current user with a group and event-specific enrichments.
     public func group(groupId: String, enrichments: [EnrichmentClosure]?) {
         self.group(groupId: groupId, traits: nil as GroupEvent?, enrichments: enrichments)
     }
@@ -441,6 +448,7 @@ extension Analytics {
         process(incomingEvent: event, enrichments: enrichments)
     }
 
+    /// Links the current user identity to a new user identifier with event-specific enrichments.
     public func alias(newId: String, enrichments: [EnrichmentClosure]?) {
         let event = AliasEvent(newId: newId, previousId: self.userId)
         store.dispatch(action: UserInfo.SetUserIdAction(userId: newId))

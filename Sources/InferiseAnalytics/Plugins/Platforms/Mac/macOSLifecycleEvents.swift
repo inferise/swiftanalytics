@@ -11,7 +11,7 @@ import Foundation
 
     import Cocoa
 
-    class macOSLifecycleEvents: PlatformPlugin, macOSLifecycle {
+    class MacOSLifecycleEvents: PlatformPlugin, macOSLifecycle {
         static var versionKey = "INFVersionKey"
         static var buildKey = "INFBuildKeyV2"
 

@@ -1,7 +1,7 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class RetryStateMachine_Tests: XCTestCase {
+class RetryStateMachineTests: XCTestCase {
     var config: HttpConfig!
     var timeProvider: FakeTimeProvider!
     var stateMachine: RetryStateMachine!
@@ -201,7 +201,8 @@ class RetryStateMachine_Tests: XCTestCase {
         XCTAssertEqual(metadata.failureCount, 1)
         XCTAssertNotNil(metadata.nextRetryTime)
         // Should be around 1000 + 500ms, with up to 10% jitter = 1450-1550
-        XCTAssertTrue(try XCTUnwrap(metadata.nextRetryTime) >= 1000.45 && metadata.nextRetryTime! <= 1000.55)
+        let nextRetryTime = try XCTUnwrap(metadata.nextRetryTime)
+        XCTAssertTrue(nextRetryTime >= 1000.45 && nextRetryTime <= 1000.55)
         XCTAssertEqual(metadata.firstFailureTime, 1000)
 
         // Second failure: baseBackoffInterval * 2^1 = 1.0s (with jitter)

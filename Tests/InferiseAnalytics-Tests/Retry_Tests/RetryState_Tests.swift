@@ -1,7 +1,7 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class RetryState_Tests: XCTestCase {
+class RetryStateTests: XCTestCase {
     func testDefaultRetryState() {
         let state = RetryState()
         XCTAssertEqual(state.pipelineState, .ready)

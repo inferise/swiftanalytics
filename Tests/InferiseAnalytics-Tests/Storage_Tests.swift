@@ -53,12 +53,12 @@ class StorageTests: XCTestCase {
         let jsonData = try XCTUnwrap(dummySettings.data(using: .utf8))
         let jsonSettings = try JSONSerialization.jsonObject(with: jsonData)
 
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         analytics.storage.hardReset(doYouKnowHowToUseThis: true)
         analytics.waitUntilStarted()
         // this will crash if it fails.
-        let j = try JSON(jsonSettings)
-        analytics.storage.write(.settings, value: j)
+        let json = try JSON(jsonSettings)
+        analytics.storage.write(.settings, value: json)
 
         RunLoop.main.run(until: Date.distantPast)
 
@@ -68,7 +68,7 @@ class StorageTests: XCTestCase {
     }
 
     func testBasicWriting() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         analytics.waitUntilStarted()
         analytics.identify(userId: "brandon", traits: MyTraits(email: "blah@blah.com"))
 
@@ -76,8 +76,11 @@ class StorageTests: XCTestCase {
         XCTAssertNotNil(userInfo)
         XCTAssertTrue(userInfo?.userId == "brandon")
 
-        // This is a hack that needs to be dealt with
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+        let deadline = Date(timeIntervalSinceNow: 2)
+        while analytics.storage.userDefaults.string(forKey: Storage.Constants.userId.rawValue) != "brandon",
+              Date() < deadline {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
 
         if let userId = analytics.storage.userDefaults.string(forKey: Storage.Constants.userId.rawValue) {
             XCTAssertTrue(userId == "brandon")
@@ -87,7 +90,7 @@ class StorageTests: XCTestCase {
     }
 
     func testEventWriting() throws {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         analytics.storage.hardReset(doYouKnowHowToUseThis: true)
 
         analytics.waitUntilStarted()
@@ -137,6 +140,7 @@ class StorageTests: XCTestCase {
     func testFilePrepAndFinish() throws {
         let config = Configuration(writeKey: uniqueWriteKey())
             .storageMode(.diskAtURL(URL(fileURLWithPath: NSTemporaryDirectory())))
+            .blockNetworkEgress()
         let analytics = Analytics(configuration: config)
 
         analytics.storage.hardReset(doYouKnowHowToUseThis: true)
@@ -173,14 +177,17 @@ class StorageTests: XCTestCase {
     func testMemoryStorageRolloff() throws {
         let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey())
             .storageMode(.memory(10))
-            .trackApplicationLifecycleEvents(false))
+            .setTrackedApplicationLifecycleEvents(.none)
+            .flushInterval(9999)
+            .flushAt(9999)
+            .blockNetworkEgress())
 
         analytics.waitUntilStarted()
 
         XCTAssertEqual(analytics.storage.dataStore.count, 0)
 
-        for i in 0..<9 {
-            analytics.track(name: "Event \(i)")
+        for index in 0..<9 {
+            analytics.track(name: "Event \(index)")
         }
 
         let second = try XCTUnwrap(analytics.storage.dataStore.fetch(count: 2)?.removable?[1] as? UUID)
@@ -199,7 +206,6 @@ class StorageTests: XCTestCase {
         let batch = try XCTUnwrap(json["batch"] as? [Any])
         XCTAssertEqual(batch.count, 10)
 
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 3))
         waitUntilFinished(analytics: analytics)
     }
 
@@ -207,7 +213,7 @@ class StorageTests: XCTestCase {
         let analytics = Analytics(configuration: Configuration(writeKey: "testMemorySync")
             .storageMode(.memory(10_000_000_000))
             .operatingMode(.synchronous)
-            .trackApplicationLifecycleEvents(false)
+            .setTrackedApplicationLifecycleEvents(.none)
             .flushAt(9_999_999_999)
             .flushInterval(9_999_999_999)
             .blockNetworkEgress())
@@ -219,15 +225,15 @@ class StorageTests: XCTestCase {
         analytics.track(name: "First Event")
 
         // write 475000 bytes worth of events (approx 602) + some extra
-        for i in 0..<900 {
-            analytics.track(name: "Event \(i)")
+        for index in 0..<900 {
+            analytics.track(name: "Event \(index)")
         }
 
         let dataCount = try XCTUnwrap(analytics.storage.read(.events)?.removable?.count)
         let totalCount = analytics.storage.dataStore.count
 
-        print(dataCount)
-        print(totalCount)
+        XCTAssertGreaterThan(dataCount, 0)
+        XCTAssertGreaterThanOrEqual(totalCount, dataCount)
 
         let events = try XCTUnwrap(analytics.storage.read(.events))
         XCTAssertTrue(try XCTUnwrap(events.data?.count) < 500_000)
@@ -242,9 +248,7 @@ class StorageTests: XCTestCase {
         XCTAssertTrue(batch.count < 900)
 
         // should be sync cuz that's our operating mode
-        analytics.flush {
-            print("flush completed")
-        }
+        analytics.flush {}
 
         // we flushed them all
         let remaining = analytics.storage.read(.events)
@@ -255,7 +259,7 @@ class StorageTests: XCTestCase {
         let analytics = Analytics(configuration: Configuration(writeKey: "testMemoryAsync")
             .storageMode(.memory(10_000_000_000))
             .operatingMode(.asynchronous)
-            .trackApplicationLifecycleEvents(false)
+            .setTrackedApplicationLifecycleEvents(.none)
             .flushAt(9_999_999_999)
             .flushInterval(9_999_999_999)
             .blockNetworkEgress())
@@ -267,15 +271,15 @@ class StorageTests: XCTestCase {
         analytics.track(name: "First Event")
 
         // write 475000 bytes worth of events (approx 602) + some extra
-        for i in 0..<900 {
-            analytics.track(name: "Event \(i)")
+        for index in 0..<900 {
+            analytics.track(name: "Event \(index)")
         }
 
         let dataCount = try XCTUnwrap(analytics.storage.read(.events)?.removable?.count)
         let totalCount = analytics.storage.dataStore.count
 
-        print(dataCount)
-        print(totalCount)
+        XCTAssertGreaterThan(dataCount, 0)
+        XCTAssertGreaterThanOrEqual(totalCount, dataCount)
 
         let events = try XCTUnwrap(analytics.storage.read(.events))
         XCTAssertTrue(try XCTUnwrap(events.data?.count) < 500_000)
@@ -290,7 +294,6 @@ class StorageTests: XCTestCase {
         // should be sync cuz that's our operating mode
         @Atomic var done = false
         analytics.flush {
-            print("flush completed")
             _done.set(true)
         }
 
@@ -310,11 +313,15 @@ class StorageTests: XCTestCase {
         // Clean slate — remove the storage dir from both possible locations
         let appSupportURL = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let newStorageDir = appSupportURL.appendingPathComponent("inferise")
-        try? fm.removeItem(at: newStorageDir)
+        if fm.fileExists(atPath: newStorageDir.path) {
+            try fm.removeItem(at: newStorageDir)
+        }
 
         let cachesURL = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         let cachesStorageDir = cachesURL.appendingPathComponent("inferise")
-        try? fm.removeItem(at: cachesStorageDir)
+        if fm.fileExists(atPath: cachesStorageDir.path) {
+            try fm.removeItem(at: cachesStorageDir)
+        }
 
         // Create fake old data in the platform-specific old location
         #if (os(iOS) || os(watchOS)) && !targetEnvironment(macCatalyst)
@@ -349,7 +356,11 @@ class StorageTests: XCTestCase {
         #endif
 
         // Clean up
-        try? fm.removeItem(at: newStorageDir)
-        try? fm.removeItem(at: cachesStorageDir)
+        if fm.fileExists(atPath: newStorageDir.path) {
+            try fm.removeItem(at: newStorageDir)
+        }
+        if fm.fileExists(atPath: cachesStorageDir.path) {
+            try fm.removeItem(at: cachesStorageDir)
+        }
     }
 }

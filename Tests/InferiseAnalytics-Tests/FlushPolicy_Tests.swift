@@ -33,7 +33,7 @@ class FlushPolicyTests: XCTestCase {
 
     func testAddFlushPolicy() {
         // Use a specific writekey to this test so we do not collide with other cached items.
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
 
         let dummy = DummyFlushPolicy()
         analytics.add(flushPolicy: dummy)
@@ -48,7 +48,7 @@ class FlushPolicyTests: XCTestCase {
     }
 
     func testRemoveFlushPolicy() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
 
         let dummy = DummyFlushPolicy()
         analytics.add(flushPolicy: dummy)
@@ -65,7 +65,7 @@ class FlushPolicyTests: XCTestCase {
     }
 
     func testRemoveAllFlushPolicies() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         var policies = analytics.configuration.values.flushPolicies
 
         waitUntilStarted(analytics: analytics)
@@ -80,7 +80,7 @@ class FlushPolicyTests: XCTestCase {
     }
 
     func testFindFlushPolicy() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
 
         waitUntilStarted(analytics: analytics)
 
@@ -90,7 +90,7 @@ class FlushPolicyTests: XCTestCase {
     }
 
     func testCountBasedFlushPolicy() {
-        let analytics = Analytics(configuration: Configuration(writeKey: "countFlushPolicy"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "countFlushPolicy").blockNetworkEgress())
         let countFlush = CountBasedFlushPolicy(count: 3)
         analytics.add(flushPolicy: countFlush)
 
@@ -113,8 +113,11 @@ class FlushPolicyTests: XCTestCase {
         XCTAssertTrue(countFlush.shouldFlush())
     }
 
-    func testIntervalBasedFlushPolicy() throws {
-        let analytics = Analytics(configuration: Configuration(writeKey: "intervalFlushPolicy"))
+    func testIntervalBasedFlushPolicy() {
+        #if !os(Linux) && !os(Windows)
+            RestrictedHTTPSession.reset()
+        #endif
+        let analytics = Analytics(configuration: Configuration(writeKey: "intervalFlushPolicy").blockNetworkEgress())
 
         // remove default flush policies
         analytics.removeAllFlushPolicies()
@@ -122,7 +125,7 @@ class FlushPolicyTests: XCTestCase {
         // make sure storage has no old events
         analytics.storage.hardReset(doYouKnowHowToUseThis: true)
 
-        let intervalFlush = IntervalBasedFlushPolicy(interval: 2)
+        let intervalFlush = IntervalBasedFlushPolicy(interval: 0.2)
         analytics.add(flushPolicy: intervalFlush)
 
         waitUntilStarted(analytics: analytics)
@@ -130,15 +133,11 @@ class FlushPolicyTests: XCTestCase {
 
         XCTAssertTrue(analytics.hasUnsentEvents)
 
-        @Atomic var flushSent = false
-        while !flushSent {
-            RunLoop.main.run(until: Date.distantPast)
-            if try !XCTUnwrap(analytics.pendingUploads?.isEmpty) {
-                // flush was triggered
-                _flushSent.set(true)
-            }
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while analytics.hasUnsentEvents && Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
         }
 
-        XCTAssertTrue(flushSent)
+        XCTAssertFalse(analytics.hasUnsentEvents)
     }
 }

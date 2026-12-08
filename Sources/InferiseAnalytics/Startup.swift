@@ -49,13 +49,13 @@ extension Analytics: Subscriber {
         // setup lifecycle if desired
         if configuration.values.trackedApplicationLifecycleEvents != .none, operatingMode != .synchronous {
             #if os(iOS) || os(tvOS) || os(visionOS) || os(visionOS)
-                plugins.append(iOSLifecycleEvents())
+                plugins.append(IOSLifecycleEvents())
             #endif
             #if os(watchOS)
-                plugins.append(watchOSLifecycleEvents())
+                plugins.append(WatchOSLifecycleEvents())
             #endif
             #if os(macOS)
-                plugins.append(macOSLifecycleEvents())
+                plugins.append(MacOSLifecycleEvents())
             #endif
             #if os(Linux)
                 // placeholder - not sure what this is yet
@@ -78,6 +78,7 @@ extension Analytics: Subscriber {
     import UIKit
 
     extension Analytics {
+        /// Performs an initial settings fetch and schedules refreshes when returning to the foreground.
         func setupSettingsCheck() {
             // do the first one
             checkSettings()
@@ -92,6 +93,7 @@ extension Analytics: Subscriber {
     }
 #elseif os(watchOS)
     extension Analytics {
+        /// Performs the initial settings fetch on watchOS.
         func setupSettingsCheck() {
             // TBD: we don't know what to do here yet.
             checkSettings()
@@ -101,6 +103,7 @@ extension Analytics: Subscriber {
     import Cocoa
 
     extension Analytics {
+        /// Performs an initial settings fetch and schedules a daily refresh timer on macOS.
         func setupSettingsCheck() {
             // do the first one
             checkSettings()
@@ -114,12 +117,14 @@ extension Analytics: Subscriber {
     }
 #elseif os(Linux)
     extension Analytics {
+        /// Performs the initial settings fetch on Linux.
         func setupSettingsCheck() {
             checkSettings()
         }
     }
 #elseif os(Windows)
     extension Analytics {
+        /// Performs the initial settings fetch on Windows.
         func setupSettingsCheck() {
             checkSettings()
         }

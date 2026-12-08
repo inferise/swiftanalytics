@@ -14,7 +14,7 @@ import Foundation
     import SystemConfiguration
     import UIKit
 
-    class iOSVendorSystem: VendorSystem {
+    class IOSVendorSystem: VendorSystem {
         private let device = UIDevice.current
 
         override var manufacturer: String {
@@ -76,7 +76,7 @@ import Foundation
         }
 
         override var requiredPlugins: [PlatformPlugin] {
-            [iOSLifecycleMonitor(), DeviceToken()]
+            [IOSLifecycleMonitor(), DeviceToken()]
         }
 
         private func deviceModel() -> String {
@@ -100,7 +100,7 @@ import Foundation
     import WatchKit
     import Network
 
-    class watchOSVendorSystem: VendorSystem {
+    class WatchOSVendorSystem: VendorSystem {
         private let device = WKInterfaceDevice.current()
 
         override var manufacturer: String {
@@ -162,16 +162,16 @@ import Foundation
         }
 
         override var requiredPlugins: [PlatformPlugin] {
-            [watchOSLifecycleMonitor(), DeviceToken()]
+            [WatchOSLifecycleMonitor(), DeviceToken()]
         }
 
         private func deviceModel() -> String {
             var name: [Int32] = [CTL_HW, HW_MACHINE]
             var size: Int = 2
             sysctl(&name, 2, nil, &size, nil, 0)
-            var hw_machine = [CChar](repeating: 0, count: Int(size))
-            sysctl(&name, 2, &hw_machine, &size, nil, 0)
-            let model = String(cString: hw_machine)
+            var hwMachine = [CChar](repeating: 0, count: Int(size))
+            sysctl(&name, 2, &hwMachine, &size, nil, 0)
+            let model = String(cString: hwMachine)
             return model
         }
     }
@@ -233,7 +233,7 @@ import Foundation
         }
 
         override var requiredPlugins: [PlatformPlugin] {
-            [macOSLifecycleMonitor(), DeviceToken()]
+            [MacOSLifecycleMonitor(), DeviceToken()]
         }
 
         private func deviceModel() -> String {
@@ -248,7 +248,7 @@ import Foundation
         }
 
         private func macAddress(bsd: String) -> String? {
-            let MAC_ADDRESS_LENGTH = 6
+            let macAddressLength = 6
             let separator = ":"
 
             var length: size_t = 0
@@ -266,8 +266,8 @@ import Foundation
             }
 
             buffer = [CChar](unsafeUninitializedCapacity: length, initializingWith: { buffer, initializedCount in
-                for x in 0..<length {
-                    buffer[x] = 0
+                for index in 0..<length {
+                    buffer[index] = 0
                 }
                 initializedCount = length
             })
@@ -278,9 +278,15 @@ import Foundation
 
             let infoData = Data(bytes: buffer, count: length)
             let indexAfterMsghdr = MemoryLayout<if_msghdr>.stride + 1
-            let rangeOfToken = infoData[indexAfterMsghdr...].range(of: bsdData)!
+            guard indexAfterMsghdr < infoData.endIndex,
+                  let rangeOfToken = infoData[indexAfterMsghdr...].range(of: bsdData) else {
+                return nil
+            }
             let lower = rangeOfToken.upperBound
-            let upper = lower + MAC_ADDRESS_LENGTH
+            let upper = lower + macAddressLength
+            guard upper <= infoData.endIndex else {
+                return nil
+            }
             let macAddressData = infoData[lower..<upper]
             let addressBytes = macAddressData.map { String(format: "%02x", $0) }
             return addressBytes.joined(separator: separator)
@@ -298,6 +304,8 @@ import Foundation
     #endif
 
     extension ConnectionStatus {
+        /// Creates a connection status from SystemConfiguration reachability flags.
+        /// - Parameter flags: Network reachability flags returned by `SCNetworkReachability`.
         init(reachabilityFlags flags: SCNetworkReachabilityFlags) {
             let connectionRequired = flags.contains(.connectionRequired)
             let isReachable = flags.contains(.reachable)
@@ -323,13 +331,17 @@ import Foundation
 
     // MARK: - - Connection Status stuff
 
+    /// Periodically polls system network reachability and caches the latest connection status.
     class ConnectionMonitor {
         private var timer: QueueTimer?
 
+        /// Shared singleton connection monitor instance.
         static let shared = ConnectionMonitor()
 
+        /// Most recently observed network connection status.
         @Atomic var connectionStatus: ConnectionStatus = .unknown
 
+        /// Starts a repeating timer to refresh network reachability every five minutes.
         init() {
             self.timer = QueueTimer(interval: 300, immediate: true) { [weak self] in
                 guard let self else { return }
@@ -337,6 +349,7 @@ import Foundation
             }
         }
 
+        /// Queries current network reachability flags and updates `connectionStatus`.
         func check() {
             var zeroAddress = sockaddr_in()
             zeroAddress.sin_len = UInt8(MemoryLayout.size(ofValue: zeroAddress))
@@ -361,6 +374,7 @@ import Foundation
         }
     }
 
+    /// Returns the cached network connection status from `ConnectionMonitor.shared`.
     func connectionStatus() -> ConnectionStatus {
         ConnectionMonitor.shared.connectionStatus
     }

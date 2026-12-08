@@ -9,6 +9,7 @@ import Foundation
 
 #if os(Linux) || os(Windows)
     extension DispatchQueue {
+        /// Enqueues a work item asynchronously and blocks until it finishes executing.
         func asyncAndWait(execute workItem: DispatchWorkItem) {
             async {
                 workItem.perform()
@@ -47,6 +48,7 @@ import Foundation
     }()
 #endif
 
+/// Indicates whether the current process is running inside an app extension bundle.
 var isAppExtension: Bool = {
     if Bundle.main.bundlePath.hasSuffix(".appex") {
         return true
@@ -54,26 +56,30 @@ var isAppExtension: Bool = {
     return false
 }()
 
+/// Triggers an `assertionFailure` in `DEBUG` builds with the given diagnostic message.
 func exceptionFailure(_ message: String) {
     #if DEBUG
         assertionFailure(message)
     #endif
 }
 
+/// Protocol enabling recursive unwrapping of nested optionals.
 protocol Flattenable {
+    /// Recursively unwraps nested optional layers into the innermost non-nil value, or `nil`.
     func flattened() -> Any?
 }
 
 extension Optional: Flattenable {
     func flattened() -> Any? {
         switch self {
-        case .some(let x as Flattenable): x.flattened()
-        case .some(let x): x
+        case .some(let nested as Flattenable): nested.flattened()
+        case .some(let value): value
         case .none: nil
         }
     }
 }
 
+/// Returns (and creates if needed) the persistent event storage directory for the given write key.
 func eventStorageDirectory(writeKey: String) -> URL {
     #if os(tvOS)
         // tvOS does not allow creation of Application Support on physical devices (EPERM).

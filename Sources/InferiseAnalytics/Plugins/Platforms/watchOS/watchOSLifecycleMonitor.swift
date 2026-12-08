@@ -10,23 +10,39 @@
     import Foundation
     import WatchKit
 
-    public protocol watchOSLifecycle {
+    /// Lifecycle callbacks delivered to plugins on watchOS.
+    public protocol watchOSLifecycle { // swiftlint:disable:this type_name
+        /// Called after the watchOS extension finishes launching.
+        /// - Parameter watchExtension: Shared `WKExtension` instance.
         func applicationDidFinishLaunching(watchExtension: WKExtension)
+        /// Called when the watchOS extension is about to enter the foreground.
+        /// - Parameter watchExtension: Shared `WKExtension` instance.
         func applicationWillEnterForeground(watchExtension: WKExtension)
+        /// Called when the watchOS extension enters the background.
+        /// - Parameter watchExtension: Shared `WKExtension` instance.
         func applicationDidEnterBackground(watchExtension: WKExtension)
+        /// Called when the watchOS extension becomes active.
+        /// - Parameter watchExtension: Shared `WKExtension` instance.
         func applicationDidBecomeActive(watchExtension: WKExtension)
+        /// Called when the watchOS extension is about to resign active status.
+        /// - Parameter watchExtension: Shared `WKExtension` instance.
         func applicationWillResignActive(watchExtension: WKExtension)
     }
 
     extension watchOSLifecycle {
+        /// Default no-op implementation for `applicationDidFinishLaunching(watchExtension:)`.
         public func applicationDidFinishLaunching(watchExtension: WKExtension) {}
+        /// Default no-op implementation for `applicationWillEnterForeground(watchExtension:)`.
         public func applicationWillEnterForeground(watchExtension: WKExtension) {}
+        /// Default no-op implementation for `applicationDidEnterBackground(watchExtension:)`.
         public func applicationDidEnterBackground(watchExtension: WKExtension) {}
+        /// Default no-op implementation for `applicationDidBecomeActive(watchExtension:)`.
         public func applicationDidBecomeActive(watchExtension: WKExtension) {}
+        /// Default no-op implementation for `applicationWillResignActive(watchExtension:)`.
         public func applicationWillResignActive(watchExtension: WKExtension) {}
     }
 
-    class watchOSLifecycleMonitor: PlatformPlugin {
+    class WatchOSLifecycleMonitor: PlatformPlugin {
         let type = PluginType.utility
         weak var analytics: Analytics?
         var wasBackgrounded: Bool = false

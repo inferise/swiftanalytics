@@ -21,7 +21,13 @@ class Storage: Subscriber {
     init(store: Store, writeKey: String, storageMode: StorageMode, operatingMode: OperatingMode) {
         self.writeKey = writeKey
         self.storageMode = storageMode
-        self.userDefaults = UserDefaults(suiteName: "com.inferise.storage.\(writeKey)")!
+        let suiteName = "com.inferise.storage.\(writeKey)"
+        if let suiteDefaults = UserDefaults(suiteName: suiteName) {
+            self.userDefaults = suiteDefaults
+        } else {
+            Analytics.inferiseLog(message: "Unable to create UserDefaults suite \(suiteName); falling back to .standard", kind: .warning)
+            self.userDefaults = .standard
+        }
 
         var storageURL = InferiseAnalytics.eventStorageDirectory(writeKey: writeKey)
         let asyncAppend = (operatingMode == .asynchronous)
@@ -83,8 +89,11 @@ class Storage: Subscriber {
             } else {
                 // encode it to a data object to store
                 let encoder = PropertyListEncoder()
-                if let plistValue = try? encoder.encode(value) {
+                do {
+                    let plistValue = try encoder.encode(value)
                     self.userDefaults.set(plistValue, forKey: key.rawValue)
+                } catch {
+                    Analytics.inferiseLog(message: "Unable to encode value for key \(key.rawValue): \(error)", kind: .error)
                 }
             }
             self.userDefaults.synchronize()
@@ -110,9 +119,13 @@ class Storage: Subscriber {
         default:
             let decoder = PropertyListDecoder()
             let raw = self.userDefaults.object(forKey: key.rawValue)
-            if let r = raw as? Data {
+            if let rawData = raw as? Data {
                 // it's an encoded object, not a basic type
-                result = try? decoder.decode(T.self, from: r)
+                do {
+                    result = try decoder.decode(T.self, from: rawData)
+                } catch {
+                    Analytics.inferiseLog(message: "Unable to decode value for key \(key.rawValue): \(error)", kind: .error)
+                }
             } else {
                 // it's a basic type
                 result = self.userDefaults.object(forKey: key.rawValue) as? T
@@ -192,6 +205,7 @@ extension Storage {
 // MARK: - State Subscriptions
 
 extension Storage {
+    /// Persists updated user identity and traits to `UserDefaults`.
     func userInfoUpdate(state: UserInfo) {
         // write new stuff to disk
         self.write(.userId, value: state.userId)
@@ -199,10 +213,11 @@ extension Storage {
         self.write(.anonymousId, value: state.anonymousId)
     }
 
+    /// Persists updated remote settings to `UserDefaults`.
     func systemUpdate(state: System) {
         // write new stuff to disk
-        if let s = state.settings {
-            self.write(.settings, value: s)
+        if let settings = state.settings {
+            self.write(.settings, value: settings)
         }
     }
 }
@@ -210,6 +225,7 @@ extension Storage {
 // MARK: - Retry State Persistence
 
 extension Storage {
+    /// Loads the persisted ``RetryState`` from `UserDefaults`, returning defaults if missing or corrupt.
     func loadRetryState() -> RetryState {
         // Try to read from UserDefaults
         guard let data: Data = read(.retryState) else {
@@ -226,10 +242,14 @@ extension Storage {
         }
     }
 
+    /// Encodes and persists the supplied ``RetryState`` to `UserDefaults`.
     func saveRetryState(_ state: RetryState) {
         let encoder = PropertyListEncoder()
-        if let data = try? encoder.encode(state) {
+        do {
+            let data = try encoder.encode(state)
             self.write(.retryState, value: data)
+        } catch {
+            Analytics.inferiseLog(message: "Unable to encode retry state: \(error)", kind: .error)
         }
     }
 }

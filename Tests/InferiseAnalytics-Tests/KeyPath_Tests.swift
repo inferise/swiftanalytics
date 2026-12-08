@@ -8,7 +8,7 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class KeyPath_Tests: XCTestCase {
+class KeyPathTests: XCTestCase {
     let baseDictionary: [String: Any] = [
         "basedOn": "Donald Duck",
         "data": [

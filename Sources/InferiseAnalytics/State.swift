@@ -105,7 +105,14 @@ struct System: State {
             var settings = state.settings
             if var integrations = settings?.integrations?.dictionaryValue {
                 integrations[self.key] = true
-                settings?.integrations = try? JSON(integrations)
+                do {
+                    settings?.integrations = try JSON(integrations)
+                } catch {
+                    Analytics.inferiseLog(
+                        message: "Unable to encode integrations JSON for '\(self.key)': \(error)",
+                        kind: .error
+                    )
+                }
             }
             return System(
                 configuration: state.configuration,
@@ -123,8 +130,8 @@ struct System: State {
 
         func reduce(state: System) -> System {
             var initializedPlugins = state.initializedPlugins
-            if !initializedPlugins.contains(where: { p in
-                plugin === p
+            if !initializedPlugins.contains(where: { existingPlugin in
+                plugin === existingPlugin
             }) {
                 initializedPlugins.append(self.plugin)
             }
@@ -144,8 +151,8 @@ struct System: State {
 
         func reduce(state: System) -> System {
             var waitingPlugins = state.waitingPlugins
-            if !waitingPlugins.contains(where: { p in
-                plugin === p
+            if !waitingPlugins.contains(where: { existingPlugin in
+                plugin === existingPlugin
             }) {
                 waitingPlugins.append(self.plugin)
             }
@@ -165,8 +172,8 @@ struct System: State {
 
         func reduce(state: System) -> System {
             var waitingPlugins = state.waitingPlugins
-            waitingPlugins.removeAll { p in
-                self.plugin === p
+            waitingPlugins.removeAll { existingPlugin in
+                self.plugin === existingPlugin
             }
 
             return System(
@@ -195,7 +202,7 @@ public struct UserInfo: Codable, State {
 extension UserInfo {
     struct ResetAction: Action {
         func reduce(state: UserInfo) -> UserInfo {
-            var anonId: String = if let id = state.anonIdGenerator?.newAnonymousId() {
+            let anonId: String = if let id = state.anonIdGenerator?.newAnonymousId() {
                 id
             } else {
                 UUID().uuidString
@@ -241,6 +248,7 @@ extension UserInfo {
 // MARK: - Default State Setup
 
 extension System {
+    /// Builds the initial ``System`` state using cached or default settings from `configuration`.
     static func defaultState(configuration: Configuration, from storage: Storage) -> System {
         var settings: Settings? = storage.read(.settings)
         if settings == nil {
@@ -262,10 +270,11 @@ extension System {
 }
 
 extension UserInfo {
+    /// Builds the initial ``UserInfo`` state from persisted storage, generating an anonymous ID if absent.
     static func defaultState(from storage: Storage, anonIdGenerator: AnonymousIdGenerator) -> UserInfo {
         let userId: String? = storage.read(.userId)
         let traits: JSON = storage.read(.traits) ?? .object([:])
-        var anonymousId: String = if let existingId: String = storage.read(.anonymousId) {
+        let anonymousId: String = if let existingId: String = storage.read(.anonymousId) {
             existingId
         } else {
             anonIdGenerator.newAnonymousId()

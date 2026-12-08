@@ -2,15 +2,15 @@ import XCTest
 @testable import InferiseAnalytics
 
 #if os(iOS) || os(tvOS) || os(visionOS)
-    final class iOSLifecycle_Tests: XCTestCase {
+    final class IOSLifecycleTests: XCTestCase {
         override func setUpWithError() throws {}
 
         func testInstallEventCreation() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)
 
-            let iosLifecyclePlugin = iOSLifecycleEvents()
+            let iosLifecyclePlugin = IOSLifecycleEvents()
             analytics.add(plugin: iosLifecyclePlugin)
 
             waitUntilStarted(analytics: analytics)
@@ -18,7 +18,7 @@ import XCTest
             UserDefaults.standard.setValue(nil, forKey: "INFBuildKeyV2")
 
             // This is a hack that needs to be dealt with
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
 
             iosLifecyclePlugin.application(nil, didFinishLaunchingWithOptions: nil)
 
@@ -28,11 +28,11 @@ import XCTest
         }
 
         func testInstallEventUpdated() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)
 
-            let iosLifecyclePlugin = iOSLifecycleEvents()
+            let iosLifecyclePlugin = IOSLifecycleEvents()
             analytics.add(plugin: iosLifecyclePlugin)
 
             waitUntilStarted(analytics: analytics)
@@ -40,7 +40,7 @@ import XCTest
             UserDefaults.standard.setValue("1337", forKey: "INFBuildKeyV2")
 
             // This is a hack that needs to be dealt with
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
 
             iosLifecyclePlugin.application(nil, didFinishLaunchingWithOptions: nil)
 
@@ -50,11 +50,11 @@ import XCTest
         }
 
         func testInstallEventOpened() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)
 
-            let iosLifecyclePlugin = iOSLifecycleEvents()
+            let iosLifecyclePlugin = IOSLifecycleEvents()
             analytics.add(plugin: iosLifecyclePlugin)
 
             waitUntilStarted(analytics: analytics)
@@ -67,7 +67,7 @@ import XCTest
         }
 
         func testApplicationForegroundedOnlyFiresAfterBackground() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey())
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress()
                 .setTrackedApplicationLifecycleEvents(.all))
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)
@@ -86,7 +86,7 @@ import XCTest
         }
 
         func testTransientInterruptionDoesNotFireForegrounded() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey())
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress()
                 .setTrackedApplicationLifecycleEvents(.all))
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)
@@ -108,7 +108,7 @@ import XCTest
         }
 
         func testForegroundedNotFiredWithoutPriorBackground() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey())
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress()
                 .setTrackedApplicationLifecycleEvents(.all))
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)
@@ -126,7 +126,7 @@ import XCTest
         }
 
         func testMultipleBackgroundForegroundCycles() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey())
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress()
                 .setTrackedApplicationLifecycleEvents(.all))
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)
@@ -155,7 +155,7 @@ import XCTest
         }
 
         func testBackgroundAlwaysFires() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey())
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress()
                 .setTrackedApplicationLifecycleEvents(.all))
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)
@@ -173,7 +173,7 @@ import XCTest
         }
 
         func testComplexLifecycleSequence() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey())
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress()
                 .setTrackedApplicationLifecycleEvents(.all))
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)
@@ -209,7 +209,7 @@ import XCTest
         }
 
         func testDidBecomeActiveDoesNotFireForegrounded() {
-            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey())
+            let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress()
                 .setTrackedApplicationLifecycleEvents(.all))
             let outputReader = OutputReaderPlugin()
             analytics.add(plugin: outputReader)

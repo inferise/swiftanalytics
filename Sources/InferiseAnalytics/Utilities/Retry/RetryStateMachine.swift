@@ -1,9 +1,14 @@
 import Foundation
 
+/// Pure state machine governing rate limiting, exponential backoff, and batch drop decisions.
 public class RetryStateMachine {
     private let config: HttpConfig
     private let timeProvider: TimeProvider
 
+    /// Creates a retry state machine configured with HTTP retry settings and a clock source.
+    /// - Parameters:
+    ///   - config: HTTP retry, backoff, and rate-limit configuration.
+    ///   - timeProvider: Clock source used to evaluate retry windows (defaults to system time).
     public init(config: HttpConfig, timeProvider: TimeProvider = SystemTimeProvider()) {
         self.config = config
         self.timeProvider = timeProvider
@@ -13,6 +18,11 @@ public class RetryStateMachine {
         !self.config.rateLimitConfig.enabled && !self.config.backoffConfig.enabled
     }
 
+    /// Computes the next ``RetryState`` given the current state and an upload response.
+    /// - Parameters:
+    ///   - state: Current persisted retry state.
+    ///   - response: Outcome metadata from the most recent upload attempt.
+    /// - Returns: Updated retry state reflecting success, rate limiting, backoff, or removal.
     public func handleResponse(state: RetryState, response: ResponseInfo) -> RetryState {
         // Success: clear metadata
         if response.statusCode >= 200 && response.statusCode < 300 {
@@ -55,6 +65,11 @@ public class RetryStateMachine {
         return newState
     }
 
+    /// Evaluates whether a batch should be uploaded, deferred, or dropped right now.
+    /// - Parameters:
+    ///   - state: Current persisted retry state.
+    ///   - batchFile: Identifier of the batch being considered for upload.
+    /// - Returns: A tuple containing the ``UploadDecision`` and the updated ``RetryState``.
     public func shouldUploadBatch(
         state: RetryState,
         batchFile: String
@@ -118,6 +133,11 @@ public class RetryStateMachine {
         return (.proceed, clearedState)
     }
 
+    /// Returns the effective retry attempt count for a batch across per-batch and global counters.
+    /// - Parameters:
+    ///   - state: Current retry state.
+    ///   - batchFile: Identifier of the batch.
+    /// - Returns: Maximum of the batch failure count and the global rate-limit retry count.
     public func getRetryCount(state: RetryState, batchFile: String) -> Int {
         let batchRetryCount = state.batchMetadata[batchFile]?.failureCount ?? 0
         return max(batchRetryCount, state.globalRetryCount)
@@ -222,6 +242,7 @@ public class RetryStateMachine {
 
 /// Extension for Int to match Kotlin's coerceAtLeast
 extension Int {
+    /// Clamps this integer so it is at least `minValue`.
     func coerceAtLeast(_ minValue: Int) -> Int {
         Swift.max(self, minValue)
     }

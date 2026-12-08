@@ -10,7 +10,7 @@
     import Foundation
     import WatchKit
 
-    class watchOSLifecycleEvents: PlatformPlugin, watchOSLifecycle {
+    class WatchOSLifecycleEvents: PlatformPlugin, watchOSLifecycle {
         static var versionKey = "INFVersionKey"
         static var buildKey = "INFBuildKeyV2"
 

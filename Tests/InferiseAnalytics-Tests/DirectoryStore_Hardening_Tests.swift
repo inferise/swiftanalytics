@@ -16,7 +16,7 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class DirectoryStore_Hardening_Tests: XCTestCase {
+class DirectoryStoreHardeningTests: XCTestCase {
     var storageURL: URL!
     var store: DirectoryStore!
 
@@ -34,7 +34,9 @@ class DirectoryStore_Hardening_Tests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: self.storageURL)
+        if FileManager.default.fileExists(atPath: self.storageURL.path) {
+            try FileManager.default.removeItem(at: self.storageURL)
+        }
         UserDefaults(suiteName: "com.inferise.storage.hardening-test")?
             .removePersistentDomain(forName: "com.inferise.storage.hardening-test")
     }

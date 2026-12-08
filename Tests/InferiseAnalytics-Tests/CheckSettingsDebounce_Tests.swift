@@ -6,11 +6,11 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class CheckSettingsDebounce_Tests: XCTestCase {
+class CheckSettingsDebounceTests: XCTestCase {
     override func setUpWithError() throws {}
 
     func testCheckSettingsIfNeededFiresOnFirstCall() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         waitUntilStarted(analytics: analytics)
         analytics.recordSettingsCheckTimestamp(.distantPast)
 
@@ -20,7 +20,7 @@ class CheckSettingsDebounce_Tests: XCTestCase {
     }
 
     func testCheckSettingsIfNeededIsDebouncedWithinWindow() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         waitUntilStarted(analytics: analytics)
 
         analytics.checkSettingsIfNeeded()
@@ -31,7 +31,7 @@ class CheckSettingsDebounce_Tests: XCTestCase {
     }
 
     func testCheckSettingsIfNeededFiresAgainAfterWindow() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         waitUntilStarted(analytics: analytics)
 
         analytics.checkSettingsIfNeeded()
@@ -43,7 +43,7 @@ class CheckSettingsDebounce_Tests: XCTestCase {
     }
 
     func testCheckSettingsAlwaysUpdatesTimestamp() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         waitUntilStarted(analytics: analytics)
         analytics.recordSettingsCheckTimestamp(.distantPast)
 

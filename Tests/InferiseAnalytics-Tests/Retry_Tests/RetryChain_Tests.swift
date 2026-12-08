@@ -1,7 +1,7 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class RetryChain_Tests: XCTestCase {
+class RetryChainTests: XCTestCase {
     var config: HttpConfig!
     var timeProvider: FakeTimeProvider!
     var stateMachine: RetryStateMachine!

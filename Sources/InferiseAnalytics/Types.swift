@@ -29,6 +29,7 @@ public protocol RawEvent: Codable {
     var context: JSON? { get set }
     var integrations: JSON? { get set }
     var metrics: [JSON]? { get set }
+    // swiftlint:disable:next identifier_name
     var _metadata: DestinationMetadata? { get set }
 }
 
@@ -42,6 +43,7 @@ public struct TrackEvent: RawEvent {
     public var context: JSON?
     public var integrations: JSON?
     public var metrics: [JSON]?
+    // swiftlint:disable:next identifier_name
     public var _metadata: DestinationMetadata?
 
     public var event: String
@@ -68,6 +70,7 @@ public struct IdentifyEvent: RawEvent {
     public var context: JSON?
     public var integrations: JSON?
     public var metrics: [JSON]?
+    // swiftlint:disable:next identifier_name
     public var _metadata: DestinationMetadata?
 
     public var traits: JSON?
@@ -93,6 +96,7 @@ public struct ScreenEvent: RawEvent {
     public var context: JSON?
     public var integrations: JSON?
     public var metrics: [JSON]?
+    // swiftlint:disable:next identifier_name
     public var _metadata: DestinationMetadata?
 
     public var name: String?
@@ -121,6 +125,7 @@ public struct GroupEvent: RawEvent {
     public var context: JSON?
     public var integrations: JSON?
     public var metrics: [JSON]?
+    // swiftlint:disable:next identifier_name
     public var _metadata: DestinationMetadata?
 
     public var groupId: String?
@@ -146,6 +151,7 @@ public struct AliasEvent: RawEvent {
     public var context: JSON?
     public var integrations: JSON?
     public var metrics: [JSON]?
+    // swiftlint:disable:next identifier_name
     public var _metadata: DestinationMetadata?
 
     public var userId: String?
@@ -164,7 +170,9 @@ public struct AliasEvent: RawEvent {
 
 // MARK: - RawEvent conveniences
 
+/// Constants used when manipulating an event's `integrations` map.
 enum IntegrationConstants {
+    /// Wildcard key controlling all cloud-mode integrations at once.
     static let allIntegrationsKey = "All"
 }
 
@@ -280,18 +288,20 @@ extension RawEvent {
 // MARK: - RawEvent data helpers
 
 extension RawEvent {
+    /// Copies common ``RawEvent`` metadata fields from `event` onto this instance.
     mutating func applyRawEventData(event: RawEvent?) {
-        if let e = event {
-            anonymousId = e.anonymousId
-            messageId = e.messageId
-            userId = e.userId
-            timestamp = e.timestamp
-            context = e.context
-            integrations = e.integrations
-            _metadata = e._metadata
+        if let sourceEvent = event {
+            anonymousId = sourceEvent.anonymousId
+            messageId = sourceEvent.messageId
+            userId = sourceEvent.userId
+            timestamp = sourceEvent.timestamp
+            context = sourceEvent.context
+            integrations = sourceEvent.integrations
+            _metadata = sourceEvent._metadata
         }
     }
 
+    /// Populates identity, timestamp, message ID, integrations, and enrichments from `store`.
     func applyRawEventData(store: Store, enrichments: [EnrichmentClosure]?) -> Self {
         var result: Self = self
 
@@ -302,7 +312,7 @@ extension RawEvent {
         result.userId = userInfo.userId
         result.messageId = UUID().uuidString
         result.timestamp = Date().iso8601()
-        result.integrations = try? JSON([String: Any]())
+        result.integrations = .object([:])
         result._metadata = DestinationMetadata()
 
         return result

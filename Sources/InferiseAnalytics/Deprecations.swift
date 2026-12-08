@@ -14,6 +14,7 @@ extension Analytics {
     @available(*, deprecated)
     func enable() {}
 
+    /// Deprecated no-op replaced by the `enabled` property.
     @available(*, deprecated)
     func disable() {}
 }

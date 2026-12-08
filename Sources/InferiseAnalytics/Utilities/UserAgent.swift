@@ -20,6 +20,7 @@ import Foundation
 // watchOS:   no-webkit
 // linux:     no-webkit
 
+/// Constructs and caches a WebKit-compatible user-agent string for the current platform.
 enum UserAgent {
     // Duplicate the app names that webkit uses on a given platform.
     // Broken out in case they change in the future.
@@ -35,31 +36,37 @@ enum UserAgent {
         private static let defaultWebKitAppName = ""
     #endif
 
-    @Atomic static var _value: String = ""
+    /// Cached default user-agent string computed lazily on first access.
+    @Atomic static var cachedValue: String = ""
+    /// Lock serializing lazy initialization of `cachedValue`.
     static let lock = NSLock()
 
+    /// Default cached user-agent string for the current platform.
     static var value: String {
         lock.lock()
         defer { lock.unlock() }
 
-        if _value.isEmpty {
-            __value.set(value(applicationName: defaultWebKitAppName))
+        if cachedValue.isEmpty {
+            _cachedValue.set(value(applicationName: defaultWebKitAppName))
         }
-        return _value
+        return cachedValue
         // return "someUserAgent"
     }
 
     private static func version() -> String {
-        let v = ProcessInfo.processInfo.operatingSystemVersion
-        var result: String = if v.patchVersion > 0 {
-            "\(v.majorVersion)_\(v.minorVersion)_\(v.patchVersion)"
+        let osVersion = ProcessInfo.processInfo.operatingSystemVersion
+        let result: String = if osVersion.patchVersion > 0 {
+            "\(osVersion.majorVersion)_\(osVersion.minorVersion)_\(osVersion.patchVersion)"
         } else {
             // webkit leaves the patch version off if it's zero.
-            "\(v.majorVersion)_\(v.minorVersion)"
+            "\(osVersion.majorVersion)_\(osVersion.minorVersion)"
         }
         return result
     }
 
+    /// Builds a platform user-agent string appending the supplied application name token.
+    /// - Parameter applicationName: Trailing application identifier (empty to omit).
+    /// - Returns: Formatted user-agent string.
     static func value(applicationName: String) -> String {
         let separator: String = applicationName.isEmpty ? "" : " "
         #if os(macOS)

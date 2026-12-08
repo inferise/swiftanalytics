@@ -19,6 +19,7 @@ public enum HTTPClientErrors: Error {
     case badRequest
 }
 
+/// HTTP client responsible for uploading event batches and fetching remote settings.
 public class HTTPClient {
     // Inferise ingest. Both hosts are the same service: `ingestURL(for:path:)`
     // builds "https://<host><path>", and the two paths (`/b` for batch upload,
@@ -32,6 +33,7 @@ public class HTTPClient {
     private static let defaultAPIHost = "events.inferise.com/v1"
     private static let defaultCDNHost = "events.inferise.com/v1"
 
+    /// Underlying HTTP session used to execute network requests.
     var session: any HTTPSession
     private var apiHost: String
     private var apiKey: String
@@ -43,6 +45,7 @@ public class HTTPClient {
     private var retryState: RetryState
     private let timeProvider: TimeProvider
 
+    /// Initializes an HTTP client bound to an analytics instance and optional clock provider.
     init(analytics: Analytics, timeProvider: TimeProvider = SystemTimeProvider()) {
         self.analytics = analytics
 
@@ -63,9 +66,10 @@ public class HTTPClient {
         }
     }
 
+    /// Constructs an HTTPS endpoint URL from a host and relative path.
     func ingestURL(for host: String, path: String) -> URL? {
-        let s = "https://\(host)\(path)"
-        let result = URL(string: s)
+        let urlString = "https://\(host)\(path)"
+        let result = URL(string: urlString)
         return result
     }
 
@@ -206,6 +210,7 @@ public class HTTPClient {
         }
     }
 
+    /// Fetches remote project settings for the specified write key.
     func settingsFor(writeKey: String, completion: @escaping (Bool, Settings?) -> Void) {
         guard let settingsURL = ingestURL(for: cdnHost, path: "/projects/\(writeKey)/settings") else {
             completion(false, nil)
@@ -269,6 +274,7 @@ public class HTTPClient {
 }
 
 extension HTTPClient {
+    /// Base64-encodes a write key for HTTP Basic authorization headers.
     static func authorizationHeaderForWriteKey(_ key: String) -> String {
         var returnHeader: String = ""
         let rawHeader = "\(key):"
@@ -278,14 +284,17 @@ extension HTTPClient {
         return returnHeader
     }
 
+    /// Returns the default API host for batch event ingestion.
     static func getDefaultAPIHost() -> String {
         self.defaultAPIHost
     }
 
+    /// Returns the default CDN host for settings downloads.
     static func getDefaultCDNHost() -> String {
         self.defaultCDNHost
     }
 
+    /// Builds a `URLRequest` with standard analytics headers and optional user request customization.
     func configuredRequest(for url: URL, method: String) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
         request.httpMethod = method
