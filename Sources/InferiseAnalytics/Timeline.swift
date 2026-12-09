@@ -10,9 +10,12 @@ import Sovran
 
 // MARK: - Main Timeline
 
+/// Coordinates ordered execution of plugins across the event processing lifecycle.
 public class Timeline {
+    /// Mediators storing registered plugins grouped by ``PluginType``.
     let plugins: [PluginType: Mediator]
 
+    /// Creates an empty timeline with a mediator for each ``PluginType``.
     public init() {
         self.plugins = [
             .before: Mediator(),
@@ -23,6 +26,7 @@ public class Timeline {
         ]
     }
 
+    /// Runs `incomingEvent` sequentially through `.before`, `.enrichment`, `.destination`, and `.after` plugins.
     @discardableResult
     func process<E: RawEvent>(incomingEvent: E) -> E? {
         // apply .before and .enrichment types first ...
@@ -54,13 +58,14 @@ public class Timeline {
     /// helper method used by DestinationPlugins and Timeline
     func applyPlugins<E: RawEvent>(type: PluginType, event: E?) -> E? {
         var result: E? = event
-        if let mediator = plugins[type], let e = event {
-            result = mediator.execute(event: e)
+        if let mediator = plugins[type], let currentEvent = event {
+            result = mediator.execute(event: currentEvent)
         }
         return result
     }
 }
 
+/// Thread-safe container that executes a list of plugins for a single ``PluginType`` stage.
 class Mediator {
     /// @Atomic serializes reads and writes to the plugin array. The
     /// wrappedValue getter (used when iterating `plugins`) acquires the
@@ -69,14 +74,17 @@ class Mediator {
     /// Callers must not invoke Plugin code from inside a `mutate` closure.
     @Atomic var plugins = [Plugin]()
 
+    /// Appends `plugin` to this mediator's plugin list.
     func add(plugin: Plugin) {
         _plugins.mutate { $0.append(plugin) }
     }
 
+    /// Removes `plugin` from this mediator's plugin list.
     func remove(plugin: Plugin) {
         _plugins.mutate { $0.removeAll { $0 === plugin } }
     }
 
+    /// Executes each plugin in sequence against `event`, returning the transformed event or `nil` if dropped.
     func execute<T: RawEvent>(event: T) -> T? {
         var result: T? = event
 
@@ -84,13 +92,13 @@ class Mediator {
         // getter fires a single time here — one acquire, one CoW copy,
         // release — and the loop body iterates the snapshot lock-free.
         for plugin in self.plugins {
-            if let r = result {
+            if let currentEvent = result {
                 // Drop the event return because we don't care about the
                 // final result.
                 if plugin is DestinationPlugin {
-                    _ = plugin.execute(event: r)
+                    _ = plugin.execute(event: currentEvent)
                 } else {
-                    result = plugin.execute(event: r)
+                    result = plugin.execute(event: currentEvent)
                 }
             }
         }
@@ -102,6 +110,7 @@ class Mediator {
 // MARK: - Plugin Support
 
 extension Timeline {
+    /// Applies `closure` to every registered plugin and recursively to destination child plugins.
     func apply(_ closure: (Plugin) -> Void) {
         for type in PluginType.allCases {
             if let mediator = plugins[type] {
@@ -115,12 +124,14 @@ extension Timeline {
         }
     }
 
+    /// Registers `plugin` in the mediator corresponding to its ``Plugin/type``.
     func add(plugin: Plugin) {
         if let mediator = plugins[plugin.type] {
             mediator.add(plugin: plugin)
         }
     }
 
+    /// Shuts down and removes all occurrences of `plugin` across all timeline stages.
     func remove(plugin: Plugin) {
         // remove all plugins with this name in every category
         for type in PluginType.allCases {
@@ -136,6 +147,7 @@ extension Timeline {
         }
     }
 
+    /// Returns the first registered plugin matching `pluginType`, if any.
     func find<T: Plugin>(pluginType: T.Type) -> T? {
         var found = [Plugin]()
         for type in PluginType.allCases {
@@ -148,6 +160,7 @@ extension Timeline {
         return found.first as? T
     }
 
+    /// Returns all registered plugins matching `pluginType`.
     func findAll<T: Plugin>(pluginType: T.Type) -> [T]? {
         var found = [Plugin]()
         for type in PluginType.allCases {
@@ -160,12 +173,13 @@ extension Timeline {
         return found as? [T]
     }
 
+    /// Returns the registered ``DestinationPlugin`` matching `key`, if any.
     func find(key: String) -> DestinationPlugin? {
         var found = [Plugin]()
         if let mediator = plugins[.destination] {
             found.append(contentsOf: mediator.plugins.filter { plugin in
-                guard let p = plugin as? DestinationPlugin else { return false }
-                return p.key == key
+                guard let destinationPlugin = plugin as? DestinationPlugin else { return false }
+                return destinationPlugin.key == key
             })
         }
         return found.first as? DestinationPlugin
@@ -175,34 +189,38 @@ extension Timeline {
 // MARK: - Plugin Timeline Execution
 
 extension Plugin {
+    /// Default no-op execution that passes `event` through unmodified.
     public func execute<T: RawEvent>(event: T?) -> T? {
         // do nothing.
         event
     }
 
+    /// Default no-op settings update handler.
     public func update(settings: Settings, type: UpdateType) {
         // do nothing by default, user can override.
     }
 
+    /// Default no-op shutdown handler invoked when the plugin is removed.
     public func shutdown() {
         // do nothing by default, user can override.
     }
 }
 
 extension EventPlugin {
+    /// Dispatches `event` to the corresponding typed ``EventPlugin`` handler method.
     public func execute<T: RawEvent>(event: T?) -> T? {
         var result: T? = event
         switch result {
-        case let r as IdentifyEvent:
-            result = self.identify(event: r) as? T
-        case let r as TrackEvent:
-            result = self.track(event: r) as? T
-        case let r as ScreenEvent:
-            result = self.screen(event: r) as? T
-        case let r as AliasEvent:
-            result = self.alias(event: r) as? T
-        case let r as GroupEvent:
-            result = self.group(event: r) as? T
+        case let identifyEvent as IdentifyEvent:
+            result = self.identify(event: identifyEvent) as? T
+        case let trackEvent as TrackEvent:
+            result = self.track(event: trackEvent) as? T
+        case let screenEvent as ScreenEvent:
+            result = self.screen(event: screenEvent) as? T
+        case let aliasEvent as AliasEvent:
+            result = self.alias(event: aliasEvent) as? T
+        case let groupEvent as GroupEvent:
+            result = self.group(event: groupEvent) as? T
         default:
             break
         }
@@ -215,37 +233,45 @@ extension EventPlugin {
         event
     }
 
+    /// Default pass-through handler for ``TrackEvent``.
     public func track(event: TrackEvent) -> TrackEvent? {
         event
     }
 
+    /// Default pass-through handler for ``ScreenEvent``.
     public func screen(event: ScreenEvent) -> ScreenEvent? {
         event
     }
 
+    /// Default pass-through handler for ``GroupEvent``.
     public func group(event: GroupEvent) -> GroupEvent? {
         event
     }
 
+    /// Default pass-through handler for ``AliasEvent``.
     public func alias(event: AliasEvent) -> AliasEvent? {
         event
     }
 
+    /// Default no-op flush handler.
     public func flush() {}
+    /// Default no-op reset handler.
     public func reset() {}
 }
 
 // MARK: - Destination Timeline
 
 extension DestinationPlugin {
+    /// Processes `event` through this destination's own timeline if enabled.
     public func execute<T: RawEvent>(event: T?) -> T? {
         var result: T? = event
-        if let r = result {
-            result = self.process(incomingEvent: r)
+        if let currentEvent = result {
+            result = self.process(incomingEvent: currentEvent)
         }
         return result
     }
 
+    /// Returns whether this destination is enabled in both remote settings and the event's `integrations` map.
     func isDestinationEnabled(event: RawEvent) -> Bool {
         var customerDisabled = false
         if let disabled: Bool = event.integrations?.value(forKeyPath: JSONKeyPath(self.key)), disabled == false {
@@ -260,6 +286,7 @@ extension DestinationPlugin {
         return hasSettings == true && customerDisabled == false
     }
 
+    /// Runs `incomingEvent` through this destination's `.before`, `.enrichment`, typed handler, and `.after` stages.
     func process<E: RawEvent>(incomingEvent: E) -> E? {
         // This will process plugins (think destination middleware) that are tied
         // to this destination.
@@ -275,16 +302,16 @@ extension DestinationPlugin {
             // incoming event, like identify, and map it to whatever is appropriate for this destination.
             var destinationResult: E?
             switch enrichmentResult {
-            case let e as IdentifyEvent:
-                destinationResult = identify(event: e) as? E
-            case let e as TrackEvent:
-                destinationResult = track(event: e) as? E
-            case let e as ScreenEvent:
-                destinationResult = screen(event: e) as? E
-            case let e as GroupEvent:
-                destinationResult = group(event: e) as? E
-            case let e as AliasEvent:
-                destinationResult = alias(event: e) as? E
+            case let identifyEvent as IdentifyEvent:
+                destinationResult = identify(event: identifyEvent) as? E
+            case let trackEvent as TrackEvent:
+                destinationResult = track(event: trackEvent) as? E
+            case let screenEvent as ScreenEvent:
+                destinationResult = screen(event: screenEvent) as? E
+            case let groupEvent as GroupEvent:
+                destinationResult = group(event: groupEvent) as? E
+            case let aliasEvent as AliasEvent:
+                destinationResult = alias(event: aliasEvent) as? E
             default:
                 break
             }

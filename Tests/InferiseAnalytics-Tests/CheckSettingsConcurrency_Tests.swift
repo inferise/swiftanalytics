@@ -6,11 +6,11 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class CheckSettingsConcurrency_Tests: XCTestCase {
+class CheckSettingsConcurrencyTests: XCTestCase {
     override func setUpWithError() throws {}
 
     func testTryBeginCheckingSettingsReturnsTrueWhenFlagIsClear() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         waitUntilStarted(analytics: analytics)
         analytics.endCheckingSettings()
 
@@ -19,7 +19,7 @@ class CheckSettingsConcurrency_Tests: XCTestCase {
     }
 
     func testTryBeginCheckingSettingsReturnsFalseWhenFlagIsSet() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         waitUntilStarted(analytics: analytics)
 
         XCTAssertTrue(analytics.tryBeginCheckingSettings())
@@ -27,7 +27,7 @@ class CheckSettingsConcurrency_Tests: XCTestCase {
     }
 
     func testEndCheckingSettingsClearsFlag() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         waitUntilStarted(analytics: analytics)
 
         _ = analytics.tryBeginCheckingSettings()
@@ -38,13 +38,13 @@ class CheckSettingsConcurrency_Tests: XCTestCase {
     }
 
     func testCheckSettingsClearsFlagAfterCompletion() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         waitUntilStarted(analytics: analytics)
 
         analytics.checkSettings()
 
         let expectation = XCTestExpectation(description: "flag cleared")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             XCTAssertFalse(analytics.isCheckingSettings)
             expectation.fulfill()
         }
@@ -52,7 +52,7 @@ class CheckSettingsConcurrency_Tests: XCTestCase {
     }
 
     func testConcurrentCheckSettingsCallsOnlyOneProceeds() {
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         waitUntilStarted(analytics: analytics)
         analytics.endCheckingSettings()
 

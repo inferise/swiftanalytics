@@ -26,10 +26,10 @@ public class CountBasedFlushPolicy: FlushPolicy {
     }
 
     public func shouldFlush() -> Bool {
-        guard let a = analytics else {
+        guard let analytics else {
             return false
         }
-        if a.configuration.values.flushAt > 0 && self.count >= a.configuration.values.flushAt {
+        if analytics.configuration.values.flushAt > 0 && self.count >= analytics.configuration.values.flushAt {
             return true
         } else {
             return false

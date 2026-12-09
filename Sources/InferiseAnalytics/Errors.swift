@@ -37,8 +37,8 @@ public indirect enum AnalyticsError: Error {
 extension Analytics {
     /// Tries to convert known error types to AnalyticsError.
     static func translate(error: Error) -> Error {
-        if let e = error as? OutputFileStream.OutputStreamError {
-            switch e {
+        if let streamError = error as? OutputFileStream.OutputStreamError {
+            switch streamError {
             case .invalidPath(let path):
                 return AnalyticsError.storageInvalid(path)
             case .unableToCreate(let path):
@@ -52,14 +52,14 @@ extension Analytics {
             }
         }
 
-        if let e = error as? JSON.JSONError {
-            switch e {
+        if let jsonError = error as? JSON.JSONError {
+            switch jsonError {
             case .incorrectType:
-                return AnalyticsError.jsonUnableToDeserialize(e)
+                return AnalyticsError.jsonUnableToDeserialize(jsonError)
             case .nonJSONType:
-                return AnalyticsError.jsonUnableToDeserialize(e)
+                return AnalyticsError.jsonUnableToDeserialize(jsonError)
             case .unknown:
-                return AnalyticsError.jsonUnknown(e)
+                return AnalyticsError.jsonUnknown(jsonError)
             }
         }
         return error
@@ -75,6 +75,7 @@ extension Analytics {
         }
     }
 
+    /// Reports an internal error when no ``Analytics`` instance is available.
     static public func reportInternalError(_ error: Error, fatal: Bool = false) {
         // we don't have an instance of analytics to call to get our error handler,
         // but we can at least report the message to the console.

@@ -17,39 +17,64 @@ public struct Settings: Codable {
     public var consentSettings: JSON?
 
     public init(writeKey: String, apiHost: String) {
-        self.integrations = try! JSON([
-            InferiseDestination.Constants.integrationName.rawValue: [
-                InferiseDestination.Constants.apiKey.rawValue: writeKey,
-                InferiseDestination.Constants.apiHost.rawValue: apiHost,
-            ],
-        ])
+        do {
+            self.integrations = try JSON([
+                InferiseDestination.Constants.integrationName.rawValue: [
+                    InferiseDestination.Constants.apiKey.rawValue: writeKey,
+                    InferiseDestination.Constants.apiHost.rawValue: apiHost,
+                ],
+            ])
+        } catch {
+            Analytics.inferiseLog(message: "Unable to encode default integrations settings: \(error)", kind: .error)
+        }
     }
 
     public init(writeKey: String) {
-        self.integrations = try! JSON([
-            InferiseDestination.Constants.integrationName.rawValue: [
-                InferiseDestination.Constants.apiKey.rawValue: writeKey,
-                InferiseDestination.Constants.apiHost.rawValue: HTTPClient.getDefaultAPIHost(),
-            ],
-        ])
+        do {
+            self.integrations = try JSON([
+                InferiseDestination.Constants.integrationName.rawValue: [
+                    InferiseDestination.Constants.apiKey.rawValue: writeKey,
+                    InferiseDestination.Constants.apiHost.rawValue: HTTPClient.getDefaultAPIHost(),
+                ],
+            ])
+        } catch {
+            Analytics.inferiseLog(message: "Unable to encode default integrations settings: \(error)", kind: .error)
+        }
     }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        self.integrations = try? values.decode(JSON.self, forKey: CodingKeys.integrations)
-        self.plan = try? values.decode(JSON.self, forKey: CodingKeys.plan)
-        self.edgeFunction = try? values.decode(JSON.self, forKey: CodingKeys.edgeFunction)
-        self.middlewareSettings = try? values.decode(JSON.self, forKey: CodingKeys.middlewareSettings)
-        self.autoInstrumentation = try? values.decode(JSON.self, forKey: CodingKeys.autoInstrumentation)
-        self.metrics = try? values.decode(JSON.self, forKey: CodingKeys.metrics)
-        self.consentSettings = try? values.decode(JSON.self, forKey: CodingKeys.consentSettings)
+        self.integrations = Self.decodeOptionalJSON(from: values, forKey: .integrations)
+        self.plan = Self.decodeOptionalJSON(from: values, forKey: .plan)
+        self.edgeFunction = Self.decodeOptionalJSON(from: values, forKey: .edgeFunction)
+        self.middlewareSettings = Self.decodeOptionalJSON(from: values, forKey: .middlewareSettings)
+        self.autoInstrumentation = Self.decodeOptionalJSON(from: values, forKey: .autoInstrumentation)
+        self.metrics = Self.decodeOptionalJSON(from: values, forKey: .metrics)
+        self.consentSettings = Self.decodeOptionalJSON(from: values, forKey: .consentSettings)
+    }
+
+    private static func decodeOptionalJSON(
+        from container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> JSON? {
+        guard container.contains(key) else { return nil }
+        do {
+            return try container.decode(JSON.self, forKey: key)
+        } catch {
+            Analytics.inferiseLog(message: "Unable to decode settings key '\(key.rawValue)': \(error)", kind: .error)
+            return nil
+        }
     }
 
     static public func load(from url: URL?) -> Self? {
         guard let url else { return nil }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        let settings = try? JSONDecoder.default.decode(Self.self, from: data)
-        return settings
+        do {
+            let data = try Data(contentsOf: url)
+            return try JSONDecoder.default.decode(Self.self, from: data)
+        } catch {
+            Analytics.inferiseLog(message: "Unable to load settings from \(url): \(error)", kind: .error)
+            return nil
+        }
     }
 
     static public func load(resource: String, bundle: Bundle = Bundle.main) -> Self? {
@@ -80,12 +105,17 @@ public struct Settings: Codable {
     }
 
     public func integrationSettings<T: Decodable>(forKey key: String) -> T? {
-        var result: T?
-        guard let settings = integrations?.dictionaryValue else { return nil }
-        if let dict = settings[key], let jsonData = try? JSONSerialization.data(withJSONObject: dict) {
-            result = try? JSONDecoder.default.decode(T.self, from: jsonData)
+        guard let settings = integrations?.dictionaryValue, let dict = settings[key] else { return nil }
+        do {
+            let jsonData = try JSONSerialization.data(withJSONObject: dict)
+            return try JSONDecoder.default.decode(T.self, from: jsonData)
+        } catch {
+            Analytics.inferiseLog(
+                message: "Unable to decode integration settings for key '\(key)': \(error)",
+                kind: .error
+            )
+            return nil
         }
-        return result
     }
 
     public func integrationSettings<T: Decodable>(forPlugin plugin: DestinationPlugin) -> T? {
@@ -104,13 +134,14 @@ public struct Settings: Codable {
 
 extension Settings: Equatable {
     public static func == (lhs: Settings, rhs: Settings) -> Bool {
-        let l = lhs.prettyPrint()
-        let r = rhs.prettyPrint()
-        return l == r
+        let left = lhs.prettyPrint()
+        let right = rhs.prettyPrint()
+        return left == right
     }
 }
 
 extension Analytics {
+    /// Broadcasts updated settings to all registered plugins and destination child plugins.
     func update(settings: Settings) {
         apply { plugin in
             plugin.update(settings: settings, type: self.updateType(for: plugin))
@@ -122,6 +153,7 @@ extension Analytics {
         }
     }
 
+    /// Delivers current settings to a newly added plugin if the timeline is already running.
     func updateIfNecessary(plugin: Plugin) {
         guard let system: System = store.currentState() else { return }
         // if we're already running, update has already been called for existing plugins,
@@ -131,10 +163,11 @@ extension Analytics {
         }
     }
 
+    /// Returns `.initial` on the first update for `plugin` and `.refresh` on subsequent updates.
     func updateType(for plugin: Plugin) -> UpdateType {
         guard let system: System = store.currentState() else { return .initial }
-        let alreadyInitialized = system.initializedPlugins.contains { p in
-            plugin === p
+        let alreadyInitialized = system.initializedPlugins.contains { initializedPlugin in
+            plugin === initializedPlugin
         }
         if alreadyInitialized {
             return .refresh
@@ -144,8 +177,10 @@ extension Analytics {
         }
     }
 
+    /// Minimum interval in seconds between automatic settings refresh checks.
     static let checkSettingsInterval: TimeInterval = 10
 
+    /// Triggers a settings check if the debounce interval since the last check has elapsed.
     func checkSettingsIfNeeded() {
         if Date().timeIntervalSince(lastSettingsCheck) < Self.checkSettingsInterval {
             return
@@ -153,6 +188,7 @@ extension Analytics {
         self.checkSettings()
     }
 
+    /// Fetches remote settings from the CDN and updates plugins with the latest configuration.
     func checkSettings() {
         guard tryBeginCheckingSettings() else { return }
         recordSettingsCheckTimestamp()
@@ -184,15 +220,15 @@ extension Analytics {
         httpClient.settingsFor(writeKey: writeKey) { success, settings in
             defer { self.endCheckingSettings() }
 
-            if success, let s = settings {
+            if success, let fetchedSettings = settings {
                 // put the new settings in the state store.
                 // this will cause them to be cached.
-                self.store.dispatch(action: System.UpdateSettingsAction(settings: s))
+                self.store.dispatch(action: System.UpdateSettingsAction(settings: fetchedSettings))
             }
 
             // let plugins know our current settings..
-            if let state: System = self.store.currentState(), let s = state.settings {
-                self.update(settings: s)
+            if let state: System = self.store.currentState(), let currentSettings = state.settings {
+                self.update(settings: currentSettings)
             }
 
             // we're good to go back to a running state.

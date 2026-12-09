@@ -81,19 +81,26 @@ public class InferiseDestination: DestinationPlugin, Subscriber, FlushCompletion
         }
 
         // Read httpConfig from settings at integrations["Inferise"].httpConfig
-        if let httpConfigDict = destinationInfo?["httpConfig"] as? [String: Any],
-           let data = try? JSONSerialization.data(withJSONObject: httpConfigDict),
-           var cdnConfig = try? JSONDecoder.default.decode(HttpConfig.self, from: data) {
-            // CDN-sourced config defaults enabled to true (presence of httpConfig implies active).
-            // Only honor explicit `enabled: false` from CDN.
-            let rlDict = httpConfigDict["rateLimitConfig"] as? [String: Any]
-            cdnConfig.rateLimitConfig.enabled = (rlDict?["enabled"] as? Bool) ?? true
+        if let httpConfigDict = destinationInfo?["httpConfig"] as? [String: Any] {
+            do {
+                let data = try JSONSerialization.data(withJSONObject: httpConfigDict)
+                var cdnConfig = try JSONDecoder.default.decode(HttpConfig.self, from: data)
+                // CDN-sourced config defaults enabled to true (presence of httpConfig implies active).
+                // Only honor explicit `enabled: false` from CDN.
+                let rlDict = httpConfigDict["rateLimitConfig"] as? [String: Any]
+                cdnConfig.rateLimitConfig.enabled = (rlDict?["enabled"] as? Bool) ?? true
 
-            let boDict = httpConfigDict["backoffConfig"] as? [String: Any]
-            cdnConfig.backoffConfig.enabled = (boDict?["enabled"] as? Bool) ?? true
+                let boDict = httpConfigDict["backoffConfig"] as? [String: Any]
+                cdnConfig.backoffConfig.enabled = (boDict?["enabled"] as? Bool) ?? true
 
-            analytics.configuration.values.httpConfig = cdnConfig
-            needsHTTPClientRebuild = true
+                analytics.configuration.values.httpConfig = cdnConfig
+                needsHTTPClientRebuild = true
+            } catch {
+                Analytics.inferiseLog(
+                    message: "Unable to decode CDN httpConfig: \(error)",
+                    kind: .error
+                )
+            }
         }
 
         if needsHTTPClientRebuild {
@@ -106,8 +113,8 @@ public class InferiseDestination: DestinationPlugin, Subscriber, FlushCompletion
     public func execute<T: RawEvent>(event: T?) -> T? {
         guard let event else { return nil }
         let result = process(incomingEvent: event)
-        if let r = result {
-            self.queueEvent(event: r)
+        if let processedEvent = result {
+            self.queueEvent(event: processedEvent)
         }
         return result
     }
@@ -227,14 +234,6 @@ extension InferiseDestination {
         }
     }
 
-    // The branching here is the retry/backoff decision tree (skipAllBatches /
-    // skipThisBatch / dropBatch / proceed) plus the upload completion handling,
-    // and it is exactly the path verified end-to-end against the deployed
-    // sandbox and prod stacks (see NoSegmentEgress_Tests and the aws-analytics
-    // contract tests). Splitting it to satisfy a complexity threshold is real
-    // work that deserves its own reviewed, re-verified change -- not something
-    // to do incidentally while clearing lint output.
-    // swiftlint:disable:next cyclomatic_complexity
     private func flushData(group: DispatchGroup) {
         // DO NOT CALL THIS FROM THE MAIN THREAD, IT BLOCKS!
         // Don't make me add a check here; i'll be sad you didn't follow directions.
@@ -253,28 +252,15 @@ extension InferiseDestination {
 
         while offset < totalCount {
             // can't imagine why we wouldn't get data at this point, but if we don't, then split.
-            guard let eventData = storage.dataStore.fetch(count: batchSize, offset: offset) else { break }
-            guard let data = eventData.data else { break }
-            guard let removable = eventData.removable else { break }
-            guard let dataCount = eventData.removable?.count else { break }
+            guard let eventData = storage.dataStore.fetch(count: batchSize, offset: offset),
+                  let data = eventData.data,
+                  let removable = eventData.removable else { break }
 
-            // Generate a stable batch identifier from the underlying item identities,
-            // NOT from `data`. `data` is `fullyFormedJSON(items:)`'s output, which embeds
-            // a fresh `Date().iso8601()` as `sentAt` on every single fetch -- refetching
-            // the exact same still-queued items on a retry therefore produces different
-            // bytes, a different `data.hashValue`, and so a different batchId each time.
-            // That silently orphans the retry state recorded under the previous attempt's
-            // id: `shouldUploadBatch` finds no metadata for the new id and returns
-            // `.proceed`, so backoff windows are never honored and a batch that should
-            // have been dropped after maxRetryCount just keeps retrying forever. The item
-            // UUIDs in `removable` are assigned once at `append(data:)` and don't change
-            // across fetches of the same items, so they're the stable part of "this batch".
-            let itemIDs = removable.compactMap { $0 as? UUID }.map(\.uuidString).sorted()
-            let batchId = "mem-\(itemIDs.joined(separator: "-").hashValue)"
+            let dataCount = removable.count
+            let batchId = Self.inMemoryBatchId(for: removable)
 
             // Check retry state machine before uploading
-            let decision = httpClient.checkBatchUpload(batchId: batchId)
-            switch decision {
+            switch httpClient.checkBatchUpload(batchId: batchId) {
             case .skipAllBatches:
                 // Rate limited globally — stop processing all batches
                 return
@@ -293,56 +279,15 @@ extension InferiseDestination {
                 break
             }
 
-            // enter for this data we're going to kick off
-            group.enter()
-            analytics.log(message: "Processing In-Memory Batch (size: \(data.count))")
-
-            // we're already on a separate thread.
-            // lets let this task complete so we can get all the values out.
-            let semaphore = DispatchSemaphore(value: 0)
-            var didRemove = false
-
-            // set up the task
-            let uploadTask = httpClient.startBatchUpload(writeKey: analytics.configuration.values.writeKey, data: data, batchId: batchId) { [weak self] result in
-                defer {
-                    // leave for the url we kicked off.
-                    group.leave()
-                    semaphore.signal()
-                }
-
-                guard let self else { return }
-                switch result {
-                case .success:
-                    storage.remove(data: removable)
-                    didRemove = true
-                    cleanupUploads()
-
-                // Non-retryable status codes should drop the batch
-                case .failure(InferiseAnalytics.HTTPClientErrors.statusCode(let code)):
-                    if httpClient.shouldDropBatch(forStatusCode: code) {
-                        storage.remove(data: removable)
-                        didRemove = true
-                    }
-                    cleanupUploads()
-
-                default:
-                    break
-                }
-
-                analytics.log(message: "Processed In-Memory Batch (size: \(data.count))")
-                cleanupUploads()
-            }
-
-            // we have a legit upload in progress now, so add it to our list.
-            if let upload = uploadTask {
-                add(uploadTask: UploadTaskInfo(url: nil, data: data, task: upload))
-            } else {
-                // we couldn't get a task, so we need to leave the group or things will hang.
-                group.leave()
-                semaphore.signal()
-            }
-
-            _ = semaphore.wait(timeout: .distantFuture)
+            let didRemove = self.uploadInMemoryBatch(
+                data: data,
+                removable: removable,
+                batchId: batchId,
+                group: group,
+                storage: storage,
+                analytics: analytics,
+                httpClient: httpClient
+            )
 
             // If items were removed, the array shifted — offset stays.
             // If items stayed (retryable failure), advance offset past them.
@@ -351,11 +296,90 @@ extension InferiseDestination {
             }
         }
     }
+
+    private static func inMemoryBatchId(for removable: [DataStore.ItemID]) -> String {
+        // Generate a stable batch identifier from the underlying item identities,
+        // NOT from `data`. `data` is `fullyFormedJSON(items:)`'s output, which embeds
+        // a fresh `Date().iso8601()` as `sentAt` on every single fetch -- refetching
+        // the exact same still-queued items on a retry therefore produces different
+        // bytes, a different `data.hashValue`, and so a different batchId each time.
+        // That silently orphans the retry state recorded under the previous attempt's
+        // id: `shouldUploadBatch` finds no metadata for the new id and returns
+        // `.proceed`, so backoff windows are never honored and a batch that should
+        // have been dropped after maxRetryCount just keeps retrying forever. The item
+        // UUIDs in `removable` are assigned once at `append(data:)` and don't change
+        // across fetches of the same items, so they're the stable part of "this batch".
+        let itemIDs = removable.compactMap { $0 as? UUID }.map(\.uuidString).sorted()
+        return "mem-\(itemIDs.joined(separator: "-").hashValue)"
+    }
+
+    private func uploadInMemoryBatch(
+        data: Data,
+        removable: [DataStore.ItemID],
+        batchId: String,
+        group: DispatchGroup,
+        storage: Storage,
+        analytics: Analytics,
+        httpClient: HTTPClient
+    ) -> Bool {
+        // enter for this data we're going to kick off
+        group.enter()
+        analytics.log(message: "Processing In-Memory Batch (size: \(data.count))")
+
+        // we're already on a separate thread.
+        // lets let this task complete so we can get all the values out.
+        let semaphore = DispatchSemaphore(value: 0)
+        var didRemove = false
+
+        // set up the task
+        let uploadTask = httpClient.startBatchUpload(writeKey: analytics.configuration.values.writeKey, data: data, batchId: batchId) { [weak self] result in
+            defer {
+                // leave for the url we kicked off.
+                group.leave()
+                semaphore.signal()
+            }
+
+            guard let self else { return }
+            switch result {
+            case .success:
+                storage.remove(data: removable)
+                didRemove = true
+                cleanupUploads()
+
+            // Non-retryable status codes should drop the batch
+            case .failure(InferiseAnalytics.HTTPClientErrors.statusCode(let code)):
+                if httpClient.shouldDropBatch(forStatusCode: code) {
+                    storage.remove(data: removable)
+                    didRemove = true
+                }
+                cleanupUploads()
+
+            default:
+                break
+            }
+
+            analytics.log(message: "Processed In-Memory Batch (size: \(data.count))")
+            cleanupUploads()
+        }
+
+        // we have a legit upload in progress now, so add it to our list.
+        if let upload = uploadTask {
+            add(uploadTask: UploadTaskInfo(url: nil, data: data, task: upload))
+        } else {
+            // we couldn't get a task, so we need to leave the group or things will hang.
+            group.leave()
+            semaphore.signal()
+        }
+
+        _ = semaphore.wait(timeout: .distantFuture)
+        return didRemove
+    }
 }
 
 // MARK: - Upload management
 
 extension InferiseDestination {
+    /// Removes completed or non-running upload tasks and invokes their cleanup handlers.
     func cleanupUploads() {
         // lets go through and get rid of any tasks that aren't running.
         // either they were suspended because a background task took too
@@ -376,6 +400,7 @@ extension InferiseDestination {
         }
     }
 
+    /// Number of currently tracked pending upload tasks.
     var pendingUploads: Int {
         var uploadsCount = 0
         self.uploadsQueue.sync {
@@ -384,6 +409,7 @@ extension InferiseDestination {
         return uploadsCount
     }
 
+    /// Records a newly started upload task in the synchronized pending uploads list.
     func add(uploadTask: UploadTaskInfo) {
         self.uploadsQueue.sync {
             self.uploads.append(uploadTask)

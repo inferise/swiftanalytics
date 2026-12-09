@@ -36,6 +36,11 @@ build:
 test:
 	swift test
 
+# Run the full high-volume concurrency stress suite (500k+ events).
+.PHONY: test-stress
+test-stress:
+	RUN_STRESS_TESTS=1 swift test --filter StressTests
+
 # Remove the package's build artifacts (.build).
 .PHONY: clean
 clean:

@@ -64,10 +64,12 @@ import Foundation
     }
 
     extension RECT {
+        /// Width of the rectangle in screen coordinates.
         var width: Double {
             Double(right - left)
         }
 
+        /// Height of the rectangle in screen coordinates.
         var height: Double {
             Double(bottom - top)
         }

@@ -23,7 +23,7 @@
     import XCTest
     @testable import InferiseAnalytics
 
-    class CaptureBatch_Tests: XCTestCase {
+    class CaptureBatchTests: XCTestCase {
         func testCaptureRealBatch() throws {
             guard let destination = ProcessInfo.processInfo.environment["CAPTURE_BATCH_TO"] else {
                 throw XCTSkip("Set CAPTURE_BATCH_TO to regenerate the ingest fixture.")
@@ -52,9 +52,10 @@
             let batchFile = try XCTUnwrap(result.dataFiles?.first)
 
             let target = URL(fileURLWithPath: destination)
-            try? FileManager.default.removeItem(at: target)
+            if FileManager.default.fileExists(atPath: target.path) {
+                try FileManager.default.removeItem(at: target)
+            }
             try FileManager.default.copyItem(at: batchFile, to: target)
-            print("Captured batch fixture -> \(target.path)")
 
             analytics.storage.hardReset(doYouKnowHowToUseThis: true)
         }

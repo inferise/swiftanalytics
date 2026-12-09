@@ -1,7 +1,7 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class Storage_RetryState_Tests: XCTestCase {
+class StorageRetryStateTests: XCTestCase {
     var storage: Storage!
 
     func uniqueWriteKey() -> String {
@@ -10,7 +10,7 @@ class Storage_RetryState_Tests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()))
+        let analytics = Analytics(configuration: Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress())
         self.storage = analytics.storage
     }
 

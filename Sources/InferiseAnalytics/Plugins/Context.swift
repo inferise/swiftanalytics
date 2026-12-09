@@ -7,11 +7,14 @@
 
 import Foundation
 
+/// Protocol adopted by plugins that handle incoming deep-link URLs.
 public protocol OpeningURLs {
+    /// Handles a URL opened by the host application.
     func openURL(_ url: URL, options: [String: Any])
 }
 
 extension OpeningURLs {
+    /// Default no-op URL handler.
     func openURL(_ url: URL, options: [String: Any]) {}
 }
 
@@ -155,8 +158,17 @@ public class Context: PlatformPlugin {
 
     public static func insertOrigin(event: RawEvent?, data: [String: Any]) -> RawEvent? {
         guard var working = event else { return event }
-        if let newContext = try? working.context?.add(value: data, forKey: "__eventOrigin") {
-            working.context = newContext
+        if let context = working.context {
+            do {
+                if let newContext = try context.add(value: data, forKey: "__eventOrigin") {
+                    working.context = newContext
+                }
+            } catch {
+                Analytics.inferiseLog(
+                    message: "Unable to insert event origin into context: \(error)",
+                    kind: .error
+                )
+            }
         }
         return working
     }

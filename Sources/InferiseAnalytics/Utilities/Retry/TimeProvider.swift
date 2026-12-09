@@ -1,6 +1,8 @@
 import Foundation
 
+/// Abstraction over the system clock to support deterministic testing of retry scheduling.
 public protocol TimeProvider {
+    /// Returns the current timestamp in seconds since the Unix epoch.
     func now() -> TimeInterval
 }
 

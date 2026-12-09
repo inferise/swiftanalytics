@@ -17,6 +17,7 @@ import Foundation
     import Darwin.C
 #endif
 
+/// Lightweight file writer backed by `FileHandle` for appending event payloads to disk.
 class OutputFileStream {
     enum OutputStreamError: Error {
         case invalidPath(String)
@@ -26,9 +27,13 @@ class OutputFileStream {
         case unableToClose(String)
     }
 
+    /// Active writable file handle, or `nil` when closed.
     var fileHandle: FileHandle?
+    /// Destination file URL managed by this stream.
     let fileURL: URL
 
+    /// Creates a new stream targeting the specified file URL.
+    /// - Parameter fileURL: File path to open or create.
     init(fileURL: URL) throws {
         self.fileURL = fileURL
         let path = fileURL.path
@@ -58,9 +63,17 @@ class OutputFileStream {
         do {
             self.fileHandle = try FileHandle(forWritingTo: self.fileURL)
             if #available(iOS 13.4, macOS 10.15.4, tvOS 13.4, *) {
-                _ = try? self.fileHandle?.seekToEnd()
+                do {
+                    _ = try self.fileHandle?.seekToEnd()
+                } catch {
+                    Analytics.inferiseLog(message: "Failed to seek to end of \(self.fileURL.path): \(error)", kind: .debug)
+                }
             } else if #available(tvOS 13.0, *) {
-                try? self.fileHandle?.seek(toOffset: .max)
+                do {
+                    try self.fileHandle?.seek(toOffset: .max)
+                } catch {
+                    Analytics.inferiseLog(message: "Failed to seek \(self.fileURL.path) to end offset: \(error)", kind: .debug)
+                }
             } else {
                 // unsupported
                 throw OutputStreamError.unableToOpen(self.fileURL.path)
@@ -70,9 +83,11 @@ class OutputFileStream {
         }
     }
 
+    /// Writes raw bytes to the currently open file handle.
+    /// - Parameter data: Data buffer to write.
     func write(_ data: Data) throws {
         guard data.isEmpty == false else { return }
-        if #available(macOS 10.15.4, iOS 13.4, macCatalyst 13.4, tvOS 13.4, watchOS 13.4, *) {
+        if #available(macOS 10.15.4, iOS 13.4, macCatalyst 13.4, tvOS 13.4, watchOS 6.2, *) {
             do {
                 try self.fileHandle?.write(contentsOf: data)
             } catch {
@@ -84,6 +99,8 @@ class OutputFileStream {
         }
     }
 
+    /// Encodes a string as UTF-8 and writes it to the file stream.
+    /// - Parameter string: String content to write.
     func write(_ string: String) throws {
         guard string.isEmpty == false else { return }
         if let data = string.data(using: .utf8) {
@@ -91,6 +108,7 @@ class OutputFileStream {
         }
     }
 
+    /// Synchronizes pending writes and closes the underlying file handle.
     func close() throws {
         do {
             let existing = self.fileHandle

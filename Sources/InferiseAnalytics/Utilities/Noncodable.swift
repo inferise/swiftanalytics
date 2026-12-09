@@ -24,12 +24,14 @@ public struct Noncodable<T>: Codable {
 }
 
 extension KeyedDecodingContainer {
+    /// Decodes a ``Noncodable`` property by returning an empty wrapper without reading from the container.
     func decode<T>(_ type: Noncodable<T>.Type, forKey key: Self.Key) throws -> Noncodable<T> {
         Noncodable(wrappedValue: nil)
     }
 }
 
 extension KeyedEncodingContainer {
+    /// Skips encoding a ``Noncodable`` property.
     mutating func encode<T>(_ value: Noncodable<T>, forKey key: KeyedEncodingContainer<K>.Key) throws {
         // Do nothing
     }

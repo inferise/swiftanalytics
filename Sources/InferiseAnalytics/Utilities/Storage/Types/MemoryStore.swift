@@ -57,8 +57,8 @@ public class MemoryStore: DataStore {
     }
 
     public func append(data: RawEvent) {
-        guard let d = data.toString().data(using: .utf8) else { return }
-        self.items.append(ItemData(data: d))
+        guard let encoded = data.toString().data(using: .utf8) else { return }
+        self.items.append(ItemData(data: encoded))
         if self.items.count > self.config.maxItems {
             self.items.removeFirst()
         }
@@ -108,6 +108,7 @@ public class MemoryStore: DataStore {
 }
 
 extension MemoryStore {
+    /// Wraps queued event JSON items in a batch envelope containing `sentAt` and `writeKey`.
     func fullyFormedJSON(items: [ItemData]) -> Data? {
         guard !items.isEmpty else { return nil }
         var json = Data()

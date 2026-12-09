@@ -1,7 +1,7 @@
 import XCTest
 @testable import InferiseAnalytics
 
-final class Atomic_Tests: XCTestCase {
+final class AtomicTests: XCTestCase {
     override func setUpWithError() throws {}
 
     func testAtomicIncrement() {

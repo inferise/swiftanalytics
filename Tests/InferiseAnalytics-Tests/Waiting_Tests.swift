@@ -24,7 +24,7 @@ class ExampleWaitingPlugin: EventPlugin, WaitingPlugin {
         // we got our settings, do something and pretend to wait
         if type == .initial {
             self.analytics?.pauseEventProcessing(plugin: self)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
                 // pretend to hit the network or something ... get some stuff...
                 guard let self else { return }
                 self.analytics?.resumeEventProcessing(plugin: self)
@@ -52,7 +52,6 @@ class SlowWaitingPlugin: EventPlugin, WaitingPlugin {
     }
 
     func update(settings: Settings, type: UpdateType) {
-        print("SlowWaitingPlugin.update() called with type: \(type)")
         if type == .initial {
             self.analytics?.pauseEventProcessing(plugin: self)
             /// don't resume
@@ -78,11 +77,11 @@ class MockDestinationPlugin: DestinationPlugin {
     weak var analytics: Analytics?
 }
 
-final class Waiting_Tests: XCTestCase, Subscriber {
+final class WaitingTests: XCTestCase, Subscriber {
     override func setUpWithError() throws {}
 
     func testBasicWaitingPlugin() {
-        let analytics = Analytics(configuration: Configuration(writeKey: "testWaiting"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "testWaiting").blockNetworkEgress())
 
         // System should start as not running
         XCTAssertFalse(analytics.running())
@@ -103,7 +102,7 @@ final class Waiting_Tests: XCTestCase, Subscriber {
     }
 
     func testMultipleWaitingPlugins() {
-        let analytics = Analytics(configuration: Configuration(writeKey: "testMultipleWaiting"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "testMultipleWaiting").blockNetworkEgress())
 
         let plugin1 = ExampleWaitingPlugin(identifier: "plugin1")
         let plugin2 = ExampleWaitingPlugin(identifier: "plugin2")
@@ -126,7 +125,7 @@ final class Waiting_Tests: XCTestCase, Subscriber {
     }
 
     func testTimeoutForceStart() {
-        let analytics = Analytics(configuration: Configuration(writeKey: "testTimeout"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "testTimeout").blockNetworkEgress())
 
         let slowPlugin = SlowWaitingPlugin()
         analytics.add(plugin: slowPlugin)
@@ -150,7 +149,7 @@ final class Waiting_Tests: XCTestCase, Subscriber {
     }
 
     func testEventQueueingAndReplay() {
-        let analytics = Analytics(configuration: Configuration(writeKey: "testQueueing"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "testQueueing").blockNetworkEgress())
         let plugin = ExampleWaitingPlugin()
 
         analytics.add(plugin: plugin)
@@ -171,7 +170,7 @@ final class Waiting_Tests: XCTestCase, Subscriber {
     }
 
     func testPauseWhenAlreadyPaused() {
-        let analytics = Analytics(configuration: Configuration(writeKey: "testDoublePause"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "testDoublePause").blockNetworkEgress())
 
         let plugin1 = SlowWaitingPlugin()
         let plugin2 = SlowWaitingPlugin()
@@ -187,8 +186,7 @@ final class Waiting_Tests: XCTestCase, Subscriber {
         // Wait until both plugins are in waiting state
         let waitForPluginsAdded = XCTestExpectation(description: "Plugins added to waiting list")
         Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { timer in
-            let state: System = analytics.store.currentState()!
-            if state.waitingPlugins.count == 2 {
+            if let state: System = analytics.store.currentState(), state.waitingPlugins.count == 2 {
                 waitForPluginsAdded.fulfill()
                 timer.invalidate()
             }
@@ -211,7 +209,7 @@ final class Waiting_Tests: XCTestCase, Subscriber {
     }
 
     func testResumeWhenAlreadyRunning() {
-        let analytics = Analytics(configuration: Configuration(writeKey: "testDoubleResume"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "testDoubleResume").blockNetworkEgress())
 
         let plugin = ExampleWaitingPlugin()
         analytics.add(plugin: plugin)
@@ -226,7 +224,7 @@ final class Waiting_Tests: XCTestCase, Subscriber {
     }
 
     func testWaitingPluginState() throws {
-        let analytics = Analytics(configuration: Configuration(writeKey: "testState"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "testState").blockNetworkEgress())
 
         let plugin1 = SlowWaitingPlugin()
         let plugin2 = SlowWaitingPlugin()
@@ -235,9 +233,7 @@ final class Waiting_Tests: XCTestCase, Subscriber {
         waitForWaitingPluginCount(analytics: analytics, expectedCount: 0)
 
         analytics.add(plugin: plugin1)
-        print("Added plugin1")
         analytics.add(plugin: plugin2)
-        print("Added plugin2")
         waitForWaitingPluginCount(analytics: analytics, expectedCount: 2)
 
         // Resume one plugin and wait for state update
@@ -259,12 +255,11 @@ final class Waiting_Tests: XCTestCase, Subscriber {
     }
 
     func testDestinationWaitingPlugin() {
-        let analytics = Analytics(configuration: Configuration(writeKey: "testDestination"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "testDestination").blockNetworkEgress())
         let destination = MockDestinationPlugin()
         let waitingPlugin = ExampleWaitingPlugin()
 
-        analytics.store.subscribe(self) { (state: System) in
-            print("State updated running: \(state.running)")
+        analytics.store.subscribe(self) { (_: System) in
         }
 
         analytics.add(plugin: destination)
@@ -279,12 +274,11 @@ final class Waiting_Tests: XCTestCase, Subscriber {
     }
 
     func testDestinationSlowWaitingPlugin() {
-        let analytics = Analytics(configuration: Configuration(writeKey: "testDestination"))
+        let analytics = Analytics(configuration: Configuration(writeKey: "testDestination").blockNetworkEgress())
         let destination = MockDestinationPlugin()
         let waitingPlugin = SlowWaitingPlugin()
 
-        analytics.store.subscribe(self) { (state: System) in
-            print("State updated running: \(state.running)")
+        analytics.store.subscribe(self) { (_: System) in
         }
 
         analytics.add(plugin: destination)
@@ -309,11 +303,12 @@ final class Waiting_Tests: XCTestCase, Subscriber {
 }
 
 /// Helper extension
-extension Waiting_Tests {
+extension WaitingTests {
+    /// Waits until the analytics instance reports that it is running.
     func waitUntilStarted(analytics: Analytics, timeout: TimeInterval = 5) {
         let expectation = XCTestExpectation(description: "Analytics started")
 
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { timer in
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { timer in
             if analytics.running() {
                 expectation.fulfill()
                 timer.invalidate()
@@ -324,12 +319,12 @@ extension Waiting_Tests {
         timer.invalidate()
     }
 
+    /// Waits until the store tracks the expected number of waiting plugins.
     func waitForWaitingPluginCount(analytics: Analytics, expectedCount: Int, timeout: TimeInterval = 2) {
         let expectation = XCTestExpectation(description: "Waiting for \(expectedCount) plugins")
 
         let timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { timer in
-            let state: System = analytics.store.currentState()!
-            if state.waitingPlugins.count == expectedCount {
+            if let state: System = analytics.store.currentState(), state.waitingPlugins.count == expectedCount {
                 expectation.fulfill()
                 timer.invalidate()
             }

@@ -29,14 +29,14 @@ public class StartupQueue: Plugin, Subscriber {
     required init() {}
 
     public func execute<T: RawEvent>(event: T?) -> T? {
-        if self.running == false, let e = event {
+        if self.running == false, let incomingEvent = event {
             // timeline hasn't started, so queue it up.
             self.syncQueue.sync {
                 if self.queuedEvents.count >= Self.maxSize {
                     // if we've exceeded the max queue size start dropping events
                     self.queuedEvents.removeFirst()
                 }
-                self.queuedEvents.append(e)
+                self.queuedEvents.append(incomingEvent)
             }
             return nil
         }
@@ -46,6 +46,7 @@ public class StartupQueue: Plugin, Subscriber {
 }
 
 extension StartupQueue {
+    /// Updates the running state from ``System`` and replays queued events once running becomes `true`.
     func runningUpdate(state: System) {
         _running.set(state.running)
         if state.running {
@@ -53,6 +54,7 @@ extension StartupQueue {
         }
     }
 
+    /// Replays all queued events into the owning ``Analytics`` instance and empties the queue.
     func replayEvents() {
         // replay the queued events to the instance of Analytics we're working with.
         self.syncQueue.sync {

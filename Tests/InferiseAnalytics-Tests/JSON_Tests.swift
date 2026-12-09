@@ -73,8 +73,8 @@ class JSONTests: XCTestCase {
         }
 
         let dummyProps = ["myDate": expectedDate] // <- conforms to Codable
-        let j = try JSON(dummyProps)
-        let anotherTest: TestStruct! = j.codableValue()
+        let propsJSON = try JSON(dummyProps)
+        let anotherTest: TestStruct! = propsJSON.codableValue()
         XCTAssertEqual(anotherTest.myDate.toString(), "\"\(expectedDateString)\"")
 
         // Non-Codable (e.g., Objective-C) interface
@@ -217,13 +217,13 @@ class JSONTests: XCTestCase {
         XCTAssertEqual(dict?["2"], 2)
     }
 
-    func testCodableFetch() {
+    func testCodableFetch() throws {
         let traits = MyTraits(email: "test@test.com")
-        let json = try? JSON(with: traits)
+        let json = try JSON(with: traits)
 
         XCTAssertNotNil(json)
 
-        let fetchedTraits: MyTraits? = json?.codableValue()
+        let fetchedTraits: MyTraits? = json.codableValue()
 
         XCTAssertTrue(fetchedTraits?.email == "test@test.com")
     }
@@ -252,12 +252,11 @@ class JSONTests: XCTestCase {
 
         let output = try json.mapTransform(keys, valueTransform: { _, value in
             var newValue = value
-            if let v = newValue as? Int {
-                if v == 1 {
+            if let intValue = newValue as? Int {
+                if intValue == 1 {
                     newValue = 11
                 }
             }
-            print("value = \(value.self)")
             return newValue
         }).dictionaryValue
 
@@ -275,9 +274,9 @@ class JSONTests: XCTestCase {
         XCTAssertTrue(subArrayDict["AKey1"] as? Int == 11)
     }
 
-    func testAddRemoveValues() {
+    func testAddRemoveValues() throws {
         struct NotCodable {
-            let x = 1
+            let value = 1
         }
 
         let array = [1, 2, 3, 4]
@@ -287,33 +286,33 @@ class JSONTests: XCTestCase {
         var json: JSON?
 
         // does a simple add to array work?
-        json = try? JSON(array)
+        json = try JSON(array)
         XCTAssertNotNil(json)
         do {
             json = try json?.add(value: 5)
-            let v = json?[4]
-            XCTAssertNotNil(v)
-            XCTAssertTrue(v?.intValue == 5)
+            let element = json?[4]
+            XCTAssertNotNil(element)
+            XCTAssertTrue(element?.intValue == 5)
             XCTAssertThrowsError(try json?.add(value: notCodable))
         } catch {
             XCTFail("Unexpected error adding a value: \(error)")
         }
 
         // does a simple add key/value work?
-        json = try? JSON(dict)
+        json = try JSON(dict)
         XCTAssertNotNil(json)
         do {
             json = try json?.add(value: true, forKey: "howdy")
-            let v = json?["howdy"]
-            XCTAssertNotNil(v)
-            XCTAssertTrue(v?.boolValue == true)
+            let flag = json?["howdy"]
+            XCTAssertNotNil(flag)
+            XCTAssertTrue(flag?.boolValue == true)
             XCTAssertThrowsError(try json?.add(value: notCodable, forKey: "issaFail"))
         } catch {
             XCTFail("Unexpected error adding a keyed value: \(error)")
         }
 
         // try to remove a key
-        json = try? JSON(dict)
+        json = try JSON(dict)
         XCTAssertNotNil(json)
         do {
             json = try json?.remove(key: "goodbye")
@@ -324,7 +323,7 @@ class JSONTests: XCTestCase {
         }
 
         // Merchant: if we add/remove, do we not bleed?!
-        json = try? JSON(true)
+        json = try JSON(true)
         XCTAssertNotNil(json)
         // it's not a JSON array, throw
         XCTAssertThrowsError(try json?.add(value: 1))
@@ -345,8 +344,8 @@ class JSONTests: XCTestCase {
         JSON.jsonNonConformingNumberStrategy = .zero
 
         do {
-            let o = try JSON(nan)
-            XCTAssertNotNil(o)
+            let nanJSON = try JSON(nan)
+            XCTAssertNotNil(nanJSON)
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
@@ -358,12 +357,12 @@ class JSONTests: XCTestCase {
         )
 
         do {
-            let o = try JSON(with: test)
-            XCTAssertNotNil(o)
+            let encodedJSON = try JSON(with: test)
+            XCTAssertNotNil(encodedJSON)
 
-            let t: TestStruct? = o.codableValue()
-            XCTAssertNotNil(t)
-            XCTAssertTrue(t?.nando == 0)
+            let decodedStruct: TestStruct? = encodedJSON.codableValue()
+            XCTAssertNotNil(decodedStruct)
+            XCTAssertTrue(decodedStruct?.nando == 0)
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
@@ -380,8 +379,8 @@ class JSONTests: XCTestCase {
         JSON.jsonNonConformingNumberStrategy = .null
 
         do {
-            let o = try JSON(nan)
-            XCTAssertNotNil(o)
+            let nanJSON = try JSON(nan)
+            XCTAssertNotNil(nanJSON)
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
@@ -393,12 +392,12 @@ class JSONTests: XCTestCase {
         )
 
         do {
-            let o = try JSON(with: test)
-            XCTAssertNotNil(o)
+            let encodedJSON = try JSON(with: test)
+            XCTAssertNotNil(encodedJSON)
 
-            let t: TestStruct? = o.codableValue()
-            XCTAssertNotNil(t)
-            XCTAssertNil(t?.nando)
+            let decodedStruct: TestStruct? = encodedJSON.codableValue()
+            XCTAssertNotNil(decodedStruct)
+            XCTAssertNil(decodedStruct?.nando)
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
@@ -418,13 +417,13 @@ class JSONTests: XCTestCase {
         }
 
         struct SubStruct: Codable {
-            var x: Int = 23
+            var count: Int = 23
         }
 
         struct CodableStruct: Codable {
-            var a: Int = 47
-            var b: String = "hello"
-            var c: SubStruct = SubStruct()
+            var number: Int = 47
+            var text: String = "hello"
+            var nested: SubStruct = SubStruct()
         }
 
         let dict: [String: Any] = [
@@ -436,7 +435,7 @@ class JSONTests: XCTestCase {
 
         do {
             let json = try JSON(dict)
-            print(json.prettyPrint())
+            XCTAssertFalse(json.prettyPrint().isEmpty)
 
             let strEnum: String? = json[keyPath: "strEnum"]
             XCTAssertEqual(strEnum, "test2")
@@ -444,11 +443,11 @@ class JSONTests: XCTestCase {
             let intEnum: Int? = json[keyPath: "intEnum"]
             XCTAssertEqual(intEnum, 1)
 
-            let b: String? = json[keyPath: "struct.b"]
-            XCTAssertEqual(b, "hello")
+            let textValue: String? = json[keyPath: "struct.text"]
+            XCTAssertEqual(textValue, "hello")
 
-            let x: Int? = json[keyPath: "struct.c.x"]
-            XCTAssertEqual(x, 23)
+            let nestedCount: Int? = json[keyPath: "struct.nested.count"]
+            XCTAssertEqual(nestedCount, 23)
 
             let uuid: String? = json[keyPath: "uuid"]
             XCTAssertEqual(uuid?.count, 36)

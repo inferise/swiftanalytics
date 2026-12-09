@@ -83,7 +83,7 @@
         }
     }
 
-    class NoSegmentEgress_Tests: XCTestCase {
+    class NoSegmentEgressTests: XCTestCase {
         /// `checkSettings()` short-circuits its network call when `isUnitTesting` is
         /// true (Settings.swift), which would hide the settings leg from these tests.
         /// Each test flips it off so the real fetch runs against the recording session.

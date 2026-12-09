@@ -30,7 +30,8 @@
                 if error {
                     completionHandler(nil, nil, NSError(domain: "test", code: -1))
                 } else {
-                    let resp = HTTPURLResponse(url: request.url!, statusCode: statusCode, httpVersion: nil, headerFields: headers)
+                    let fallbackURL = URL(fileURLWithPath: "/")
+                    let resp = HTTPURLResponse(url: request.url ?? fallbackURL, statusCode: statusCode, httpVersion: nil, headerFields: headers)
                     completionHandler(nil, resp, nil)
                 }
             }
@@ -48,7 +49,8 @@
                 if error {
                     completionHandler(nil, nil, NSError(domain: "test", code: -1))
                 } else {
-                    let resp = HTTPURLResponse(url: request.url!, statusCode: statusCode, httpVersion: nil, headerFields: headers)
+                    let fallbackURL = URL(fileURLWithPath: "/")
+                    let resp = HTTPURLResponse(url: request.url ?? fallbackURL, statusCode: statusCode, httpVersion: nil, headerFields: headers)
                     completionHandler(nil, resp, nil)
                 }
             }
@@ -60,7 +62,8 @@
             let task = MockTask()
             // Settings requests — always succeed
             DispatchQueue.global().async {
-                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
+                let fallbackURL = URL(fileURLWithPath: "/")
+                let resp = HTTPURLResponse(url: request.url ?? fallbackURL, statusCode: 200, httpVersion: nil, headerFields: nil)
                 let settings = Data("""
                 {"integrations":{"Inferise":{"apiKey":"test"}},"plan":{"track":{"__default":{"enabled":true}}}}
                 """.utf8)
@@ -97,7 +100,7 @@
 
     // MARK: - Tests
 
-    class FlushData_Tests: XCTestCase {
+    class FlushDataTests: XCTestCase {
         // MARK: CDN httpConfig parsing (InferiseDestination lines 83-96)
 
         func testUpdateSettingsWithHttpConfigRebuildsHTTPClient() throws {
@@ -150,12 +153,10 @@
             analytics.track(name: "drop-test-event")
 
             // First flush: 500 → retry state records failure (count=1)
-            analytics.flush()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            self.flushAndWait(analytics)
 
             // Second flush: checkBatchUpload sees failureCount >= maxRetryCount → dropBatch
-            analytics.flush()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            self.flushAndWait(analytics)
 
             // After drop, storage should be empty
             XCTAssertFalse(analytics.storage.dataStore.hasData)
@@ -178,14 +179,12 @@
             analytics.track(name: "skip-test-event")
 
             // First flush: 500 → sets nextRetryTime = now + 60s
-            analytics.flush()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            self.flushAndWait(analytics)
 
             let uploadsBefore = session.dataUploadCount
 
             // Second flush: within backoff window → skipThisBatch, no upload attempted
-            analytics.flush()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            self.flushAndWait(analytics)
 
             // No new upload should have been attempted (skip)
             XCTAssertEqual(session.dataUploadCount, uploadsBefore)
@@ -208,8 +207,7 @@
             analytics.track(name: "error-test-event")
 
             // Flush with network error — should not crash/hang
-            analytics.flush()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            self.flushAndWait(analytics)
 
             // Data stays in storage after network error
             XCTAssertTrue(analytics.storage.dataStore.hasData)
@@ -232,8 +230,7 @@
             let analytics = makeMemoryAnalytics(session: session, httpConfig: httpConfig, flushAt: 9999)
             analytics.track(name: "rate-limit-event")
 
-            analytics.flush()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            self.flushAndWait(analytics)
 
             // Data should still be in storage (429 is retryable)
             XCTAssertTrue(analytics.storage.dataStore.hasData)
@@ -258,18 +255,16 @@
             analytics.track(name: "retry-event")
 
             // First flush: 500 → data stays
-            analytics.flush()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            self.flushAndWait(analytics)
             XCTAssertTrue(analytics.storage.dataStore.hasData)
             XCTAssertEqual(session.dataUploadCount, 1)
 
             // Wait past backoff window before retrying
-            Thread.sleep(forTimeInterval: 0.1)
+            Thread.sleep(forTimeInterval: 0.15)
 
             // Switch to success and retry
             session.uploadStatusCode = 200
-            analytics.flush()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            self.flushAndWait(analytics)
 
             // Data should be delivered and removed
             XCTAssertFalse(analytics.storage.dataStore.hasData)
@@ -294,24 +289,38 @@
 
             // Queue first event — auto-flush will fail with 500
             analytics.track(name: "event-1")
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+            self.waitUntil { session.dataUploadCount >= 1 }
 
             // Switch to 200 for subsequent
             session.uploadStatusCode = 200
 
             // Queue second event — should be batched separately from event-1
             analytics.track(name: "event-2")
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+            self.waitUntil { session.dataUploadCount >= 2 }
 
             // Explicit flush to retry event-1
-            Thread.sleep(forTimeInterval: 0.1) // past backoff
-            analytics.flush()
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+            Thread.sleep(forTimeInterval: 0.15) // past backoff
+            self.flushAndWait(analytics)
 
             // Both events should be delivered (storage empty)
             XCTAssertFalse(analytics.storage.dataStore.hasData)
             // At least 3 uploads: event-1 fail, event-2 success, event-1 retry success
             XCTAssertGreaterThanOrEqual(session.dataUploadCount, 3)
+        }
+
+        private func flushAndWait(_ analytics: Analytics) {
+            let done = XCTestExpectation(description: "flush completed")
+            analytics.flush {
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 5.0)
+        }
+
+        private func waitUntil(timeout: TimeInterval = 5.0, condition: () -> Bool) {
+            let deadline = Date(timeIntervalSinceNow: timeout)
+            while !condition() && Date() < deadline {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+            }
         }
     }
 

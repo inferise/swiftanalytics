@@ -32,6 +32,7 @@ public enum OperatingMode {
     /// The operation of the Analytics client are asynchronous.
     case asynchronous
 
+    /// Default background queue used when running asynchronously.
     static let defaultQueue = DispatchQueue(
         label: "com.inferise.operatingModeQueue", qos: .utility
     )
@@ -109,31 +110,54 @@ public final class TrackedLifecycleEvent: NSObject, OptionSet {
     #endif
 }
 
+/// Configuration options used to initialize an ``Analytics`` instance.
 public class Configuration {
+    /// Backing storage for all configurable ``Analytics`` properties.
     struct Values {
+        /// Project write key used to authenticate with the Inferise API.
         var writeKey: String
+        /// Optional reference to the host application instance.
         var application: Any?
+        /// Set of application lifecycle events automatically tracked by the SDK.
         var trackedApplicationLifecycleEvents = TrackedLifecycleEvent.all
+        /// Number of queued events that triggers an automatic flush.
         var flushAt: Int = 20
+        /// Interval in seconds between automatic flush attempts.
         var flushInterval: TimeInterval = 30
+        /// Fallback settings used before remote settings are fetched.
         var defaultSettings: Settings?
+        /// Whether the built-in ``InferiseDestination`` plugin is automatically added.
         var autoAddInferiseDestination: Bool = true
+        /// Hostname used for event ingestion API requests.
         var apiHost: String = HTTPClient.getDefaultAPIHost()
+        /// Hostname used for fetching remote settings.
         var cdnHost: String = HTTPClient.getDefaultCDNHost()
+        /// Optional transform applied to outgoing HTTP requests before execution.
         var requestFactory: ((URLRequest) -> URLRequest)?
+        /// Optional handler invoked when internal SDK errors occur.
         var errorHandler: ((Error) -> Void)?
+        /// Policies governing when queued events are automatically flushed.
         var flushPolicies: [FlushPolicy] = [CountBasedFlushPolicy(), IntervalBasedFlushPolicy()]
+        /// Execution mode controlling synchronous vs. asynchronous event processing.
         var operatingMode: OperatingMode = .asynchronous
+        /// Dispatch queue on which flush operations are executed.
         var flushQueue: DispatchQueue = OperatingMode.defaultQueue
+        /// Optional custom HTTP `User-Agent` header override.
         var userAgent: String?
+        /// Strategy for encoding non-conforming floating-point numbers (`NaN`, infinity).
         var jsonNonConformingNumberStrategy: JSONSafeEncoder.NonConformingFloatEncodingStrategy =
             .zero
+        /// Storage backend mode used to persist queued events.
         var storageMode: StorageMode = .disk
+        /// Generator used to produce new anonymous user identifiers.
         var anonymousIdGenerator: AnonymousIdGenerator = InferiseAnonymousId()
+        /// Factory closure creating the ``HTTPSession`` used for network requests.
         var httpSession: (() -> any HTTPSession) = HTTPSessions.urlSession
+        /// Optional HTTP rate-limiting and retry backoff configuration.
         var httpConfig: HttpConfig?
     }
 
+    /// Mutable container holding the configured values.
     var values: Values
 
     /// Initialize a configuration object to pass along to an Analytics instance.
@@ -144,9 +168,16 @@ public class Configuration {
         JSON.jsonNonConformingNumberStrategy = self.values.jsonNonConformingNumberStrategy
         // enable the Inferise destination by default
         var settings = Settings(writeKey: writeKey)
-        settings.integrations = try? JSON([
-            InferiseDestination.Constants.integrationName.rawValue: true,
-        ])
+        do {
+            settings.integrations = try JSON([
+                InferiseDestination.Constants.integrationName.rawValue: true,
+            ])
+        } catch {
+            Analytics.inferiseLog(
+                message: "Unable to create default integrations JSON: \(error)",
+                kind: .error
+            )
+        }
 
         self.defaultSettings(settings)
     }
@@ -297,6 +328,9 @@ extension Configuration {
         return self
     }
 
+    /// Sets the flush policies that determine when queued events are automatically flushed.
+    /// - Parameter policies: The flush policies to apply.
+    /// - Returns: The current Configuration.
     @discardableResult
     public func flushPolicies(_ policies: [FlushPolicy]) -> Configuration {
         self.values.flushPolicies = policies
@@ -376,6 +410,7 @@ extension Configuration {
 }
 
 extension Analytics {
+    /// Evaluates a closure to read a derived configuration value.
     func configuration<T>(valueFor: () -> T) -> T {
         valueFor()
     }

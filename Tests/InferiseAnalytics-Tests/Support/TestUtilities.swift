@@ -10,11 +10,13 @@ import XCTest
 @testable import InferiseAnalytics
 
 extension UUID {
+    /// Returns the UUID bytes as a 16-element array.
     public func asUInt8Array() -> [UInt8] {
         let (u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13, u14, u15, u16) = self.uuid
         return [u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12, u13, u14, u15, u16]
     }
 
+    /// Returns the UUID bytes as `Data`.
     public func asData() -> Data {
         Data(self.asUInt8Array())
     }
@@ -122,18 +124,19 @@ class OutputReaderPlugin: Plugin {
 
     func execute<T: RawEvent>(event: T?) -> T? {
         self.lastEvent = event
-        if let t = lastEvent as? TrackEvent {
-            self.events.append(t)
-            print("EVENT: \(t.event)")
+        if let trackEvent = lastEvent as? TrackEvent {
+            self.events.append(trackEvent)
         }
         return event
     }
 }
 
+/// Generates a unique write key scoped to the calling test function.
 func uniqueWriteKey(_ name: String = #function) -> String {
     "test-\(name)-\(UUID().uuidString)"
 }
 
+/// Spins the main run loop until the analytics startup queue begins running.
 func waitUntilStarted(analytics: Analytics?) {
     guard let analytics else { return }
     // wait until the startup queue has emptied it's events.
@@ -146,6 +149,7 @@ func waitUntilStarted(analytics: Analytics?) {
 
 struct TimedOutError: Error, Equatable {}
 
+/// Runs an async task with a timeout, throwing `TimedOutError` if the deadline elapses.
 public func waitForTaskCompletion<R>(
     withTimeoutInSeconds timeout: UInt64,
     _ task: @escaping () async throws -> R
@@ -163,20 +167,22 @@ public func waitForTaskCompletion<R>(
             throw TimedOutError()
         }
         defer { group.cancelAll() }
-        return try await group.next()!
+        guard let result = try await group.next() else {
+            throw TimedOutError()
+        }
+        return result
     }
 }
 
 extension XCTestCase {
+    /// Registers a teardown assertion verifying that `instance` is deallocated after the test.
     func checkIfLeaked(_ instance: AnyObject, file: StaticString = #filePath, line: UInt = #line) {
         addTeardownBlock { [weak instance] in
-            if instance != nil {
-                print("Instance \(String(describing: instance)) is not nil")
-            }
             XCTAssertNil(instance, "Instance should have been deallocated. Potential memory leak!", file: file, line: line)
         }
     }
 
+    /// Registers a teardown check that waits for `analytics` to be deallocated.
     func waitUntilFinished(analytics: Analytics?, file: StaticString = #filePath, line: UInt = #line) {
         addTeardownBlock { [weak analytics] in
             let instance = try await waitForTaskCompletion(withTimeoutInSeconds: 30) {
@@ -266,7 +272,10 @@ extension XCTestCase {
         }
 
         override func startLoading() {
-            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: URL(string: "http://api.inferise.test")!, statusCode: 200, httpVersion: nil, headerFields: ["blocked": "true"])!, cacheStoragePolicy: .notAllowed)
+            if let url = URL(string: "http://api.inferise.test"),
+               let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["blocked": "true"]) {
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            }
             client?.urlProtocolDidFinishLoading(self)
         }
 
@@ -288,7 +297,10 @@ extension XCTestCase {
         }
 
         override func startLoading() {
-            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: URL(string: "http://api.inferise.test")!, statusCode: 400, httpVersion: nil, headerFields: ["blocked": "true"])!, cacheStoragePolicy: .notAllowed)
+            if let url = URL(string: "http://api.inferise.test"),
+               let response = HTTPURLResponse(url: url, statusCode: 400, httpVersion: nil, headerFields: ["blocked": "true"]) {
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            }
             client?.urlProtocolDidFinishLoading(self)
         }
 

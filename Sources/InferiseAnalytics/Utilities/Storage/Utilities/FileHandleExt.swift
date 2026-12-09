@@ -8,6 +8,7 @@
 import Foundation
 
 extension FileHandle {
+    /// Creates parent directories and an empty file at `url` if it does not already exist.
     static func createIfNecessary(url: URL) throws -> URL {
         if FileManager.default.fileExists(atPath: url.path) == false {
             let basePath = url.deletingLastPathComponent()

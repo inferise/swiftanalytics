@@ -11,7 +11,7 @@ import Foundation
 
     import UIKit
 
-    class iOSLifecycleEvents: PlatformPlugin, iOSLifecycle {
+    class IOSLifecycleEvents: PlatformPlugin, iOSLifecycle {
         static var versionKey = "INFVersionKey"
         static var buildKey = "INFBuildKeyV2"
 

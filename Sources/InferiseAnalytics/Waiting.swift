@@ -27,6 +27,7 @@ extension Analytics {
 }
 
 extension Analytics {
+    /// Returns whether the analytics timeline is currently running and processing events.
     func running() -> Bool {
         if let system: System = store.currentState() {
             return system.running
@@ -35,6 +36,7 @@ extension Analytics {
         return false
     }
 
+    /// Pauses event processing if currently running and starts a safety resume timeout.
     func pauseEventProcessing() {
         let running = running()
         // if we're already paused, ignore and leave.
@@ -48,6 +50,7 @@ extension Analytics {
         self.startProcessingAfterTimeout()
     }
 
+    /// Resumes event processing if currently paused and no waiting plugins remain.
     func resumeEventProcessing() {
         let running = running()
         // if we're already running, ignore and leave.
@@ -57,6 +60,7 @@ extension Analytics {
         store.dispatch(action: System.ToggleRunningAction(running: true))
     }
 
+    /// Schedules a 30-second fallback timer that forcibly resumes event processing if still paused.
     func startProcessingAfterTimeout() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }

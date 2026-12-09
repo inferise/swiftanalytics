@@ -8,7 +8,7 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class Timeline_Tests: XCTestCase {
+class TimelineTests: XCTestCase {
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.
     }
@@ -25,7 +25,7 @@ class Timeline_Tests: XCTestCase {
             return true
         }
 
-        let configuration = Configuration(writeKey: uniqueWriteKey())
+        let configuration = Configuration(writeKey: uniqueWriteKey()).blockNetworkEgress()
         let analytics = Analytics(configuration: configuration)
 
         analytics.add(plugin: firstDestination)
@@ -59,7 +59,7 @@ class Timeline_Tests: XCTestCase {
             newIntegrations[secondDestination.key] = true
             settings.integrations = try JSON(newIntegrations)
         }
-        let configuration = Configuration(writeKey: writeKey1)
+        let configuration = Configuration(writeKey: writeKey1).blockNetworkEgress()
         configuration.defaultSettings(settings)
         let analytics = Analytics(configuration: configuration)
 
@@ -95,7 +95,7 @@ class Timeline_Tests: XCTestCase {
             newIntegrations[secondDestination.key] = true
             settings.integrations = try JSON(newIntegrations)
         }
-        let configuration = Configuration(writeKey: writeKey2)
+        let configuration = Configuration(writeKey: writeKey2).blockNetworkEgress()
         configuration.defaultSettings(settings)
         let analytics = Analytics(configuration: configuration)
 

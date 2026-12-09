@@ -1,7 +1,7 @@
 import XCTest
 @testable import InferiseAnalytics
 
-class HttpConfig_Tests: XCTestCase {
+class HttpConfigTests: XCTestCase {
     func testDefaultHttpConfig() {
         let config = HttpConfig()
         XCTAssertFalse(config.rateLimitConfig.enabled)

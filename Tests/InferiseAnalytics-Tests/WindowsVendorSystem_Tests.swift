@@ -3,7 +3,7 @@ import XCTest
 
 #if os(Windows)
 
-    final class WindowsVendorSystem_Tests: XCTestCase {
+    final class WindowsVendorSystemTests: XCTestCase {
         override func setUpWithError() throws {
             // Put setup code here. This method is called before the invocation of each test method in the class.
         }

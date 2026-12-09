@@ -23,8 +23,11 @@ public enum PluginType: Int, CaseIterable {
     case utility
 }
 
+/// Indicates whether a settings update is the first delivery or a subsequent refresh.
 public enum UpdateType {
+    /// Initial settings update delivered when a plugin is first configured.
     case initial
+    /// Subsequent settings update triggered after initial configuration.
     case refresh
 }
 
@@ -58,17 +61,22 @@ public protocol DestinationPlugin: EventPlugin {
 
 public protocol UtilityPlugin: EventPlugin {}
 
+/// Protocol adopted by plugins that report their SDK or integration version.
 public protocol VersionedPlugin {
+    /// Returns the semantic version string of the plugin.
     static func version() -> String
 }
 
+/// Protocol adopted by plugins that support flushing with a `DispatchGroup` completion signal.
 public protocol FlushCompletion {
+    /// Flushes pending work and balances `group.enter()`/`group.leave()` before returning.
     func flush(group: DispatchGroup)
 }
 
 /// For internal platform-specific bits
 protocol PlatformPlugin: Plugin {}
 
+/// Closure that inspects, transforms, or drops an event during enrichment.
 public typealias EnrichmentClosure = (_ event: RawEvent?) -> RawEvent?
 public class ClosureEnrichment: Plugin {
     public var type: PluginType = .enrichment
@@ -88,6 +96,7 @@ public class ClosureEnrichment: Plugin {
 // MARK: - Plugin instance helpers
 
 extension Plugin {
+    /// Attaches the owning ``Analytics`` instance to this plugin.
     public func configure(analytics: Analytics) {
         self.analytics = analytics
     }
@@ -96,6 +105,7 @@ extension Plugin {
 // MARK: - Adding/Removing Plugins
 
 extension DestinationPlugin {
+    /// Attaches the owning ``Analytics`` instance to this destination and all of its child plugins.
     public func configure(analytics: Analytics) {
         self.analytics = analytics
         self.apply { plugin in
@@ -159,10 +169,12 @@ extension DestinationPlugin {
         timeline.remove(plugin: plugin)
     }
 
+    /// Returns the first registered child plugin matching `pluginType`, if any.
     public func find<T: Plugin>(pluginType: T.Type) -> T? {
         timeline.find(pluginType: pluginType)
     }
 
+    /// Returns all registered child plugins matching `pluginType`.
     public func findAll<T: Plugin>(pluginType: T.Type) -> [T]? {
         timeline.findAll(pluginType: pluginType)
     }
@@ -222,14 +234,17 @@ extension Analytics {
         timeline.remove(plugin: plugin)
     }
 
+    /// Returns the first registered plugin matching `pluginType`, if any.
     public func find<T: Plugin>(pluginType: T.Type) -> T? {
         timeline.find(pluginType: pluginType)
     }
 
+    /// Returns all registered plugins matching `pluginType`.
     public func findAll<T: Plugin>(pluginType: T.Type) -> [T]? {
         timeline.findAll(pluginType: pluginType)
     }
 
+    /// Returns the registered ``DestinationPlugin`` matching `key`, if any.
     public func find(key: String) -> DestinationPlugin? {
         timeline.find(key: key)
     }
