@@ -81,15 +81,10 @@ public protocol HTTPSession {
 #if DEBUG && !os(Linux) && !os(Windows)
     /// `URLProtocol` installed on default unit-test sessions so tests can never open live sockets.
     final class BlockedUnitTestURLProtocol: URLProtocol {
-        /// Handler invoked whenever a unit test attempts an unstubbed outbound network request.
-        /// Defaults to `assertionFailure` so missing `.blockNetworkEgress()` configuration fails fast.
-        static var onBlockedRequest: ((URLRequest) -> Void)? = { request in
-            let target = request.url?.absoluteString ?? "<nil>"
-            assertionFailure(
-                "Blocked live network request to \(target) during unit tests. "
-                    + "Configure .blockNetworkEgress() or a mock .httpSession(...) in the test."
-            )
-        }
+        /// Optional observer invoked whenever a unit test attempts an unstubbed outbound network request.
+        /// Defaults to `nil` so downstream app test hosts block live traffic cleanly without crashing;
+        /// `InferiseAnalytics`'s own test target installs a fail-fast handler to catch unstubbed tests.
+        static var onBlockedRequest: ((URLRequest) -> Void)?
 
         override static func canInit(with request: URLRequest) -> Bool {
             true

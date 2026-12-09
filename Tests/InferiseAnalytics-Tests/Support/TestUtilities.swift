@@ -131,9 +131,28 @@ class OutputReaderPlugin: Plugin {
     }
 }
 
+#if DEBUG && !os(Linux) && !os(Windows)
+    /// Installs a fail-fast handler inside `InferiseAnalytics-Tests` so any SDK unit test
+    /// that forgets `.blockNetworkEgress()` fails loudly instead of silently returning errors.
+    private let installSDKTestNetworkAssertion: Void = {
+        if BlockedUnitTestURLProtocol.onBlockedRequest == nil {
+            BlockedUnitTestURLProtocol.onBlockedRequest = { request in
+                let target = request.url?.absoluteString ?? "<nil>"
+                assertionFailure(
+                    "Blocked live network request to \(target) during SDK unit tests. "
+                        + "Configure .blockNetworkEgress() or a mock .httpSession(...) in the test."
+                )
+            }
+        }
+    }()
+#endif
+
 /// Generates a unique write key scoped to the calling test function.
 func uniqueWriteKey(_ name: String = #function) -> String {
-    "test-\(name)-\(UUID().uuidString)"
+    #if DEBUG && !os(Linux) && !os(Windows)
+        _ = installSDKTestNetworkAssertion
+    #endif
+    return "test-\(name)-\(UUID().uuidString)"
 }
 
 /// Spins the main run loop until the analytics startup queue begins running.
