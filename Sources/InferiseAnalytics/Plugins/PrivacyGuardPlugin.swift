@@ -7,8 +7,8 @@ import Foundation
 
 /// Opt-in `.before` plugin that enforces interaction-only telemetry hygiene.
 ///
-/// `PrivacyGuardPlugin` recursively inspects event `properties` (and optionally
-/// `traits`) before events reach destinations, stripping:
+/// `PrivacyGuardPlugin` recursively inspects event `properties` and `traits`
+/// (on `identify` and `group` events by default) before events reach destinations, stripping:
 /// - Properties whose keys match exact denied names (such as `prompt`, `text`,
 ///   `promptLength`, `charCount`, `path`, `email`, or `workspaceName`).
 /// - Properties whose keys contain denied text-bearing fragments (such as
@@ -188,7 +188,7 @@ public final class PrivacyGuardPlugin: EventPlugin {
     ///   - deniedKeyFragments: Substrings (case-insensitive) stripped when carrying string or nested values.
     ///   - allowedKeys: Exact keys (case-insensitive) exempted from key and fragment denylists.
     ///   - maxStringLength: Maximum allowed length for string values. Defaults to `128`.
-    ///   - sanitizeTraits: When `true`, also sanitizes `identify` and `group` traits. Defaults to `false`.
+    ///   - sanitizeTraits: When `true`, also sanitizes `identify` and `group` traits. Defaults to `true`.
     ///   - assertInDebug: When `true`, triggers `assertionFailure` in `DEBUG` builds on any violation.
     ///   - onViolation: Optional observer notified whenever a field is stripped.
     public init(
@@ -197,7 +197,7 @@ public final class PrivacyGuardPlugin: EventPlugin {
         deniedKeyFragments: Set<String> = PrivacyGuardPlugin.defaultDeniedKeyFragments,
         allowedKeys: Set<String> = [],
         maxStringLength: Int = 128,
-        sanitizeTraits: Bool = false,
+        sanitizeTraits: Bool = true,
         assertInDebug: Bool = true,
         onViolation: ((Violation) -> Void)? = nil
     ) {

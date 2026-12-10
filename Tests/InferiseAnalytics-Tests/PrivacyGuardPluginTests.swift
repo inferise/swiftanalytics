@@ -172,29 +172,123 @@ final class PrivacyGuardPluginTests: XCTestCase {
         ])
     }
 
-    /// Identify/group traits are preserved by default and sanitized when `sanitizeTraits` is enabled.
-    func testTraitsSanitizationIsOptIn() throws {
-        let defaultGuard = PrivacyGuardPlugin(assertInDebug: false)
-        let defaultOutput = OutputReaderPlugin()
-        let defaultAnalytics = self.makeAnalytics(plugins: [defaultGuard, defaultOutput])
-        defaultAnalytics.identify(userId: "user-1", traits: ["email": "a@example.com", "tier": "pro"])
+    /// Identify traits are sanitized by default for forbidden keys, nested dictionaries, paths, and oversized strings.
+    func testIdentifyTraitsAreSanitizedByDefault() throws {
+        var violations: [PrivacyGuardPlugin.Violation] = []
+        let guardPlugin = PrivacyGuardPlugin(maxStringLength: 32, assertInDebug: false) { violations.append($0) }
+        let output = OutputReaderPlugin()
+        let analytics = self.makeAnalytics(plugins: [guardPlugin, output])
 
-        let defaultIdentify = try XCTUnwrap(defaultOutput.lastEvent as? IdentifyEvent)
-        XCTAssertEqual(defaultIdentify.traits?.dictionaryValue?["email"] as? String, "a@example.com")
+        analytics.identify(userId: "user-1", traits: [
+            "tier": "pro",
+            "seatCount": 3,
+            "betaEnabled": true,
+            "email": "alice@example.com",
+            "fullName": "Alice Smith",
+            "token": "secret-tok",
+            "authToken": "tok-123",
+            "homeDir": "~/Developer/app",
+            "oversized": String(repeating: "x", count: 33),
+            "nested": ["safeFlag": true, "customBody": "secret payload", "localDir": "/Users/alice/work"],
+        ])
 
-        var strictViolations: [PrivacyGuardPlugin.Violation] = []
-        let strictGuard = PrivacyGuardPlugin(sanitizeTraits: true, assertInDebug: false) {
-            strictViolations.append($0)
+        let identify = try XCTUnwrap(output.lastEvent as? IdentifyEvent)
+        let traits = try XCTUnwrap(identify.traits?.dictionaryValue)
+        XCTAssertEqual(traits["tier"] as? String, "pro")
+        XCTAssertEqual(traits["seatCount"] as? Int, 3)
+        XCTAssertEqual(traits["betaEnabled"] as? Bool, true)
+        for strippedKey in ["email", "fullName", "token", "authToken", "homeDir", "oversized"] {
+            XCTAssertNil(traits[strippedKey])
         }
-        let strictOutput = OutputReaderPlugin()
-        let strictAnalytics = self.makeAnalytics(plugins: [strictGuard, strictOutput])
-        strictAnalytics.identify(userId: "user-2", traits: ["email": "a@example.com", "tier": "pro"])
-        strictAnalytics.group(groupId: "team-1", traits: ["workspaceName": "Internal", "seatCount": 5])
 
-        let strictGroup = try XCTUnwrap(strictOutput.lastEvent as? GroupEvent)
-        XCTAssertNil(strictGroup.traits?.dictionaryValue?["workspaceName"])
-        XCTAssertEqual(strictGroup.traits?.dictionaryValue?["seatCount"] as? Int, 5)
-        XCTAssertEqual(strictViolations.count, 2)
+        let nested = try XCTUnwrap(traits["nested"] as? [String: Any])
+        XCTAssertEqual(nested["safeFlag"] as? Bool, true)
+        XCTAssertNil(nested["customBody"])
+        XCTAssertNil(nested["localDir"])
+
+        XCTAssertTrue(violations.allSatisfy { $0.eventName == "identify" })
+        let reasonsByKeyPath = Dictionary(uniqueKeysWithValues: violations.map { ($0.keyPath, $0.reason) })
+        XCTAssertEqual(reasonsByKeyPath, [
+            "traits.email": .deniedKey,
+            "traits.fullName": .deniedKey,
+            "traits.token": .deniedKey,
+            "traits.authToken": .deniedKeyFragment,
+            "traits.homeDir": .pathLikeString,
+            "traits.oversized": .oversizedString,
+            "traits.nested.customBody": .deniedKeyFragment,
+            "traits.nested.localDir": .pathLikeString,
+        ])
+        for violation in violations {
+            XCTAssertFalse(violation.description.contains("alice@example.com"))
+            XCTAssertFalse(violation.description.contains("secret-tok"))
+        }
+    }
+
+    /// Group traits are sanitized by default for forbidden keys, nested dictionaries, paths, and oversized strings.
+    func testGroupTraitsAreSanitizedByDefault() throws {
+        var violations: [PrivacyGuardPlugin.Violation] = []
+        let guardPlugin = PrivacyGuardPlugin(maxStringLength: 32, assertInDebug: false) { violations.append($0) }
+        let output = OutputReaderPlugin()
+        let analytics = self.makeAnalytics(plugins: [guardPlugin, output])
+
+        analytics.group(groupId: "team-1", traits: [
+            "plan": "enterprise",
+            "seatCount": 12,
+            "ssoEnabled": true,
+            "workspaceName": "Internal",
+            "email": "ops@example.com",
+            "repoNameHint": "private-repo",
+            "rootPath": "/Users/alice/org",
+            "summary": String(repeating: "z", count: 33),
+            "metadata": ["region": "us-west", "apiKey": "k-123", "longTag": String(repeating: "g", count: 33)],
+        ])
+
+        let group = try XCTUnwrap(output.lastEvent as? GroupEvent)
+        let traits = try XCTUnwrap(group.traits?.dictionaryValue)
+        XCTAssertEqual(traits["plan"] as? String, "enterprise")
+        XCTAssertEqual(traits["seatCount"] as? Int, 12)
+        XCTAssertEqual(traits["ssoEnabled"] as? Bool, true)
+        for strippedKey in ["workspaceName", "email", "repoNameHint", "rootPath", "summary"] {
+            XCTAssertNil(traits[strippedKey])
+        }
+
+        let metadata = try XCTUnwrap(traits["metadata"] as? [String: Any])
+        XCTAssertEqual(metadata["region"] as? String, "us-west")
+        XCTAssertNil(metadata["apiKey"])
+        XCTAssertNil(metadata["longTag"])
+
+        XCTAssertTrue(violations.allSatisfy { $0.eventName == "group" })
+        let reasonsByKeyPath = Dictionary(uniqueKeysWithValues: violations.map { ($0.keyPath, $0.reason) })
+        XCTAssertEqual(reasonsByKeyPath, [
+            "traits.workspaceName": .deniedKey,
+            "traits.email": .deniedKey,
+            "traits.repoNameHint": .deniedKeyFragment,
+            "traits.rootPath": .pathLikeString,
+            "traits.summary": .oversizedString,
+            "traits.metadata.apiKey": .deniedKey,
+            "traits.metadata.longTag": .oversizedString,
+        ])
+    }
+
+    /// Identify and group traits can explicitly opt out of sanitization via `sanitizeTraits: false`.
+    func testTraitsSanitizationCanBeDisabledExplicitly() throws {
+        var violations: [PrivacyGuardPlugin.Violation] = []
+        let optOutGuard = PrivacyGuardPlugin(sanitizeTraits: false, assertInDebug: false) {
+            violations.append($0)
+        }
+        let output = OutputReaderPlugin()
+        let analytics = self.makeAnalytics(plugins: [optOutGuard, output])
+
+        analytics.identify(userId: "user-1", traits: ["email": "a@example.com", "tier": "pro"])
+        let identify = try XCTUnwrap(output.lastEvent as? IdentifyEvent)
+        XCTAssertEqual(identify.traits?.dictionaryValue?["email"] as? String, "a@example.com")
+        XCTAssertEqual(identify.traits?.dictionaryValue?["tier"] as? String, "pro")
+
+        analytics.group(groupId: "team-1", traits: ["workspaceName": "Internal", "seatCount": 5])
+        let group = try XCTUnwrap(output.lastEvent as? GroupEvent)
+        XCTAssertEqual(group.traits?.dictionaryValue?["workspaceName"] as? String, "Internal")
+        XCTAssertEqual(group.traits?.dictionaryValue?["seatCount"] as? Int, 5)
+        XCTAssertTrue(violations.isEmpty)
     }
 
     /// Explicitly allowlisted keys bypass key and fragment denylists while still checking string hygiene.
